@@ -1,4 +1,4 @@
-# Publicação do EasyExe DevDocks
+# Publicação do EasyExe DevDocs
 
 Fonte do site: branch `main`, diretório `/docs`.
 
