@@ -127,14 +127,14 @@ internal fun Logs(events: List<Event>, clear: () -> Unit) {
 @Composable
 internal fun QuickLog(events: List<Event>, open: () -> Unit) {
     HorizontalDivider(color = Line)
-    Row(
+    Column(
         Modifier.fillMaxWidth().background(Panel).clickable(onClick = open)
-            .heightIn(min = 70.dp).padding(horizontal = 15.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = 14.dp, vertical = 7.dp),
     ) {
-        Icon(painterResource(R.drawable.ic_console), "Ver logs", Modifier.size(18.dp), tint = Mint)
-        Spacer(Modifier.width(12.dp))
-        Column {
+        Text("LOG DE EVENTOS RÁPIDO", color = Ink, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+        Spacer(Modifier.height(4.dp))
+        Column(Modifier.fillMaxWidth().background(Base, Shape).border(1.dp, Line, Shape)
+            .padding(horizontal = 9.dp, vertical = 5.dp)) {
             if (events.isEmpty()) Text("Log vazio", fontSize = 12.sp, color = Muted, fontFamily = Mono)
             events.takeLast(3).forEach { EventLine(it, compact = true) }
         }
@@ -147,7 +147,7 @@ private val clock = DateTimeFormatter.ofPattern("HH:mm:ss")
 private fun EventLine(event: Event, compact: Boolean = false) {
     val time = Instant.ofEpochMilli(event.timestamp).atZone(ZoneId.systemDefault()).format(clock)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(time, color = Muted, fontFamily = Mono, fontSize = 11.sp, lineHeight = 17.sp)
+        Text("[$time]", color = Muted, fontFamily = Mono, fontSize = 11.sp, lineHeight = 17.sp)
         Text(
             event.message, Modifier.weight(1f), color = if (event.error) Red else Ink, fontFamily = Mono,
             fontSize = if (compact) 11.sp else 12.sp, lineHeight = 17.sp,

@@ -13,26 +13,37 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.easyexe.R
 
-internal val Base = Color(0xFF0C1016)
-internal val Panel = Color(0xFF131921)
-internal val Line = Color(0xFF293340)
-internal val Muted = Color(0xFF9DAFBD)
-internal val Ink = Color(0xFFEBF1F6)
-internal val Mint = Color(0xFF59E0BD)
-internal val Tint = Color(0xFF18332F)
+internal val Base = Color(0xFF141128)
+internal val Panel = Color(0xFF201A3E)
+internal val Line = Color(0xFF403666)
+internal val Muted = Color(0xFFA7A0C3)
+internal val Ink = Color(0xFFE9E6F5)
+internal val Mint = Color(0xFF886BFF)
+internal val Tint = Color(0xFF30265B)
 internal val Red = Color(0xFFFF928B)
-internal val Mono = FontFamily.Monospace
+internal val Mono = FontFamily(Font(R.font.technical_mono), Font(R.font.technical_mono_bold, FontWeight.Bold))
 internal val Shape = RoundedCornerShape(7.dp)
 
 @Composable
 fun EasyExeApp(state: UiState, model: MainViewModel, pick: () -> Unit) {
+    val typography = Typography().let { t ->
+        Typography(
+            displayLarge = t.displayLarge.copy(fontFamily = Mono), displayMedium = t.displayMedium.copy(fontFamily = Mono), displaySmall = t.displaySmall.copy(fontFamily = Mono),
+            headlineLarge = t.headlineLarge.copy(fontFamily = Mono), headlineMedium = t.headlineMedium.copy(fontFamily = Mono), headlineSmall = t.headlineSmall.copy(fontFamily = Mono),
+            titleLarge = t.titleLarge.copy(fontFamily = Mono), titleMedium = t.titleMedium.copy(fontFamily = Mono), titleSmall = t.titleSmall.copy(fontFamily = Mono),
+            bodyLarge = t.bodyLarge.copy(fontFamily = Mono), bodyMedium = t.bodyMedium.copy(fontFamily = Mono), bodySmall = t.bodySmall.copy(fontFamily = Mono),
+            labelLarge = t.labelLarge.copy(fontFamily = Mono), labelMedium = t.labelMedium.copy(fontFamily = Mono), labelSmall = t.labelSmall.copy(fontFamily = Mono),
+        )
+    }
     MaterialTheme(
+        typography = typography,
         colorScheme = darkColorScheme(
             primary = Mint, onPrimary = Base, surface = Panel, background = Base,
             onSurface = Ink, onBackground = Ink, outline = Line, error = Red,
@@ -62,7 +73,7 @@ fun EasyExeApp(state: UiState, model: MainViewModel, pick: () -> Unit) {
 
 @Composable
 private fun Sidebar(active: Tab, select: (Tab) -> Unit) {
-    BoxWithConstraints(Modifier.width(154.dp).fillMaxHeight().background(Panel)) {
+    BoxWithConstraints(Modifier.width(168.dp).fillMaxHeight().background(Panel)) {
         val tall = maxHeight >= 375.dp
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             Row(
@@ -71,7 +82,10 @@ private fun Sidebar(active: Tab, select: (Tab) -> Unit) {
             ) {
                 Image(painterResource(R.drawable.ic_easyexe), null, Modifier.size(27.dp))
                 Spacer(Modifier.width(9.dp))
-                Text("EasyExe", fontWeight = FontWeight.Bold, fontSize = 19.sp, letterSpacing = (-0.6).sp)
+                Column {
+                    Text("EASYEXE", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("v0.1 / SIMULADO", fontSize = 8.sp, color = Muted)
+                }
             }
             Tab.entries.forEach { tab ->
                 val icon = when (tab) {
@@ -84,7 +98,7 @@ private fun Sidebar(active: Tab, select: (Tab) -> Unit) {
                 val selected = active == tab
                 val color = if (selected) Mint else Muted
                 Row(
-                    Modifier.fillMaxWidth().height(if (tall) 52.dp else 48.dp)
+                    Modifier.fillMaxWidth().height(if (tall) 52.dp else 46.dp)
                         .selectable(selected, role = Role.Tab) { select(tab) }
                         .background(if (selected) Tint else Color.Transparent),
                     verticalAlignment = Alignment.CenterVertically,
@@ -110,7 +124,7 @@ internal fun Heading(title: String, count: Int? = null, action: @Composable () -
         Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         if (count != null) {
             Spacer(Modifier.width(10.dp))
             Tag(count.toString())
@@ -141,7 +155,7 @@ internal fun Action(
 ) {
     val color = when {
         danger -> Red
-        primary -> Base
+        primary -> Ink
         else -> Ink
     }
     Button(

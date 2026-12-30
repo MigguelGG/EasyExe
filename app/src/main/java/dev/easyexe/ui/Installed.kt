@@ -26,10 +26,10 @@ import dev.easyexe.data.Target
 internal fun ColumnScope.Installed(state: UiState, model: MainViewModel) {
     val targets = state.library.targets
     val install = { model.navigate(Tab.INSTALAR) }
-    Heading("Instalados", targets.size) {
+    Heading("EXECUTÁVEIS", targets.size) {
         if (targets.isNotEmpty()) TextButton(onClick = install) {
             Icon(Icons.Default.Add, null, Modifier.size(17.dp))
-            Text(" IMPORTAR", fontSize = 12.sp)
+            Text(" IMPORTAR", fontSize = 11.sp)
         }
     }
     val item = state.selected
@@ -40,26 +40,29 @@ internal fun ColumnScope.Installed(state: UiState, model: MainViewModel) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Icon(painterResource(R.drawable.ic_folder), null, Modifier.size(36.dp), tint = Mint)
-            Text("Nenhum arquivo importado", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-            Text("Escolha um .exe ou .msi para criar o primeiro prefixo.", color = Muted, fontSize = 13.sp)
+            Text("Nenhum arquivo importado", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            Text("Escolha um .exe ou .msi para criar o primeiro prefixo.", color = Muted, fontSize = 11.sp)
             Action("IMPORTAR ARQUIVO", primary = true, onClick = install)
         }
     } else {
-        Row(Modifier.weight(1f).fillMaxWidth()) {
-            val list = rememberLazyListState()
-            LaunchedEffect(item.id) {
-                val index = targets.indexOfFirst { it.id == item.id }
-                if (index >= 0 && list.layoutInfo.visibleItemsInfo.none { it.index == index }) {
-                    list.scrollToItem(index)
-                }
-            }
-            LazyColumn(Modifier.fillMaxHeight().fillMaxWidth(0.34f), state = list) {
-                items(targets, key = { it.id }) { entry ->
+        Box(Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp)) { SystemIndicators(item) }
+        val listState = rememberLazyListState()
+        LaunchedEffect(item.id, targets.size) {
+            val index = targets.indexOfFirst { it.id == item.id }
+            if (index >= 0) listState.scrollToItem(index)
+        }
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            state = listState,
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(targets, key = { it.id }) { entry ->
+                Column(Modifier.fillMaxWidth().background(Panel, Shape).border(1.dp, Line, Shape)) {
                     TargetRow(entry, entry.id == item.id) { model.select(entry.id) }
+                    if (entry.id == item.id) key(entry.id) { Details(entry, state.busy, model) }
                 }
             }
-            VerticalDivider(color = Line)
-            key(item.id) { Details(item, state.busy, model) }
         }
     }
     QuickLog(state.events) { model.navigate(Tab.LOGS) }
@@ -68,18 +71,18 @@ internal fun ColumnScope.Installed(state: UiState, model: MainViewModel) {
 @Composable
 private fun TargetRow(item: Target, selected: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().background(if (selected) Tint else Base)
-            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 13.dp),
+        Modifier.fillMaxWidth().background(if (selected) Tint else Panel)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(R.drawable.ic_file), null, Modifier.size(21.dp), tint = if (selected) Mint else Muted)
-        Spacer(Modifier.width(9.dp))
-        Column {
-            Text(item.name, color = if (selected) Mint else Ink, fontSize = 14.sp,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-            Text("${item.profile} · ${item.architecture.label}", fontSize = 11.sp, color = Muted, fontFamily = Mono)
-            Text(item.status.label, color = Muted, fontSize = 11.sp)
+        Row(Modifier.weight(1f).clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_file), null, Modifier.size(21.dp), tint = Mint)
+            Spacer(Modifier.width(9.dp))
+            Text(item.name, color = Ink, fontSize = 14.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
         }
+        Spacer(Modifier.width(8.dp))
+        Tag(item.status.label.uppercase())
     }
     HorizontalDivider(color = Line)
 }
@@ -89,33 +92,30 @@ private fun Details(item: Target, busy: Boolean, model: MainViewModel) {
     var editing by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(item.name, Modifier.weight(1f).padding(end = 8.dp), fontWeight = FontWeight.Bold,
-                fontSize = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Tag(item.status.label.uppercase())
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Action("EXECUTAR", Modifier.weight(1f), primary = true, enabled = !busy) { model.execute(item) }
+            Action("CONFIG/PERFIL", Modifier.weight(1f), enabled = !busy) { editing = true }
+            Action("ATALHO NA HOME", Modifier.weight(1f), enabled = !busy) { model.pin(item) }
         }
-        Column {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Action("EXECUTAR", Modifier.weight(1f), primary = true, enabled = !busy) { model.execute(item) }
-                Action("CONFIG/PERFIL", Modifier.weight(1f), enabled = !busy) { editing = true }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Action("ATALHO NA HOME", Modifier.weight(1f), enabled = !busy) { model.pin(item) }
-                Action("DELETAR", Modifier.weight(1f), danger = true, enabled = !busy) { deleting = true }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Action("VER LOGS", Modifier.weight(1f), enabled = !busy) { model.navigate(Tab.LOGS) }
+            Action("DELETAR", Modifier.weight(1f), danger = true, enabled = !busy) { deleting = true }
+        }
+        SelectionContainer {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Field("ARQUIVO", item.path)
+                HorizontalDivider(color = Line)
+                Field("PERFIL / ARQUITETURA", "${item.profile} · ${item.architecture.label}")
+                Field("PREFIXO", item.prefix)
+                Field("ID", item.id)
+                Field("RUNTIME", "INDISPONÍVEL · EXECUÇÃO SIMULADA")
             }
         }
         HorizontalDivider(color = Line)
-        SelectionContainer {
-            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Field("PERFIL / ARQUITETURA", "${item.profile} · ${item.architecture.label}")
-                Field("CAMINHO", item.path)
-                Field("PREFIXO", item.prefix)
-                Field("ID", item.id)
-            }
-        }
+
     }
     if (editing) {
         var profile by remember { mutableStateOf(item.profile) }
@@ -155,4 +155,25 @@ private fun Details(item: Target, busy: Boolean, model: MainViewModel) {
         },
         dismissButton = { TextButton(onClick = { deleting = false }) { Text("CANCELAR") } },
     )
+}
+
+@Composable
+private fun SystemIndicators(item: Target) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val memory = remember {
+        runCatching {
+            val manager = context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            val info = android.app.ActivityManager.MemoryInfo()
+            manager.getMemoryInfo(info)
+            val gib = 1024.0 * 1024.0 * 1024.0
+            "%.1f / %.1f GiB".format(java.util.Locale.ROOT, (info.totalMem - info.availMem) / gib, info.totalMem / gib)
+        }.getOrNull()
+    }
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("PREFIXO: ${item.id.take(8)}", color = Muted, fontSize = 10.sp, maxLines = 1)
+        Text("MEM USADA / TOTAL (APROX.): ${memory ?: "INDISPONÍVEL"}", color = Muted, fontSize = 10.sp, maxLines = 1)
+        Text("GPU: INDISPONÍVEL", color = Muted, fontSize = 10.sp, maxLines = 1)
+        Text("RUNTIME: SIMULADO", color = Muted, fontSize = 10.sp, maxLines = 1)
+    }
 }

@@ -1,8 +1,8 @@
 <resources>
     <string name="app_name">EasyExe</string>
     <style name="Theme.EasyExe" parent="android:style/Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#0C1016</item>
-        <item name="android:colorAccent">#59E0BD</item>
-        <item name="android:navigationBarColor">#0C1016</item>
+        <item name="android:windowBackground">#141128</item>
+        <item name="android:colorAccent">#8263F6</item>
+        <item name="android:navigationBarColor">#141128</item>
     </style>
 </resources>
