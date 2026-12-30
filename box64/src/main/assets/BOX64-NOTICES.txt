@@ -2,6 +2,7 @@ Box64 0.4.4
 https://github.com/ptitSeb/box64/tree/2f130fab1d6e1a4ee8a71dc60cfdfcc839ad192a
 A versão usada pelo EasyExe acrescenta mensagens de diagnóstico em src/dynarec/dynarec.c.
 Inclui adaptação do ponto de entrada glibc e de errno, assert e getdelim para Bionic.
+A revisão 4 adapta ctype, locale, tamanho de página e caminhos do servidor para Wine Debian 10.0~repack-6.
 
 MIT License
 

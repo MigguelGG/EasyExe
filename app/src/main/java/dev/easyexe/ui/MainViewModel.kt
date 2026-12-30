@@ -50,6 +50,8 @@ data class UiState(
     val dynarec: String = "sem teste",
     val unix: String = "sem teste",
     val wine: String = "sem teste",
+    val server: String = "sem teste",
+    val prefix: String = "sem teste",
     val updateMessage: String? = null,
     val releasePage: String? = null,
     val canExport: Boolean = false,
@@ -91,6 +93,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 updateMeasurements()
                 current = current.copy(diagnostic = null)
             }
+            if (snapshot.wineLab != current.runtime?.wineLab ||
+                snapshot.wineServerAvailable != current.runtime?.wineServerAvailable) {
+                diagnostics.resetWine()
+                updateMeasurements()
+            }
             current = current.copy(runtime = snapshot)
         } catch (e: CancellationException) {
             throw e
@@ -108,6 +115,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             dynarec = states.getValue(TestMode.DYNAREC),
             unix = states.getValue(TestMode.UNIX),
             wine = states.getValue(TestMode.WINE),
+            server = states.getValue(TestMode.SERVER),
+            prefix = states.getValue(TestMode.PREFIX),
         )
     }
 
@@ -144,6 +153,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         current = current.copy(updateMessage = update.message, releasePage = update.page)
     }
 
+    fun runServer() = runDiagnostic(TestMode.SERVER)
+    fun runPrefix() = runDiagnostic(TestMode.PREFIX)
+    fun removePrefix() = perform {
+        runtime.removeLabPrefix()
+        diagnostics.resetWine()
+        updateMeasurements()
+        current = current.copy(diagnostic = null)
+        refreshRuntime()
+        report("Prefixo experimental removido.")
+    }
+
     fun runWine() = runDiagnostic(TestMode.WINE)
     fun runUnix() = runDiagnostic(TestMode.UNIX)
     fun runProbe() = runDiagnostic(TestMode.ARM64)
@@ -157,6 +177,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         try {
             logDevice()
             val result = when (mode) {
+                TestMode.SERVER -> runtime.runWineServer()
+                TestMode.PREFIX -> runtime.runWinePrefix()
                 TestMode.WINE -> runtime.runWineVersion()
                 TestMode.ARM64 -> runtime.runProbe()
                 TestMode.UNIX -> runtime.runUnix()

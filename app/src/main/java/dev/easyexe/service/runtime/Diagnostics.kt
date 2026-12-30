@@ -4,7 +4,7 @@ import dev.easyexe.BuildConfig
 
 internal enum class TestMode(val label: String) {
     ARM64("ARM64"), INTERPRETER("Interpretador"), DYNAREC("Dynarec"), UNIX("Unix dinâmico"),
-    WINE("Wine Lab · versão")
+    WINE("Wine Lab · versão"), SERVER("wineserver · versão"), PREFIX("Prefixo de teste")
 }
 
 /** The export schema cannot contain paths, log entries, process streams or exception messages. */
@@ -13,6 +13,9 @@ internal data class Measurement(
     val elapsedMs: Long? = null,
     val exit: Int? = null,
     val timeout: Boolean? = null,
+    val serverExit: Int? = null,
+    val serverTimeout: Boolean? = null,
+    val registry: Boolean? = null,
 ) {
     enum class Status(val label: String) {
         PASSED("aprovado"), FAILED("não confirmado"), CANCELLED("cancelado"), ERROR("erro no diagnóstico")
@@ -21,10 +24,12 @@ internal data class Measurement(
     constructor(result: ProbeResult) : this(
         if (result.passed) Status.PASSED else Status.FAILED,
         result.process.elapsedMs, result.process.exitCode, result.process.timedOut,
+        result.serverProcess?.exitCode, result.serverProcess?.timedOut, result.prefixRegistry,
     )
 
     fun describe(): String = buildString {
-        append(status.label)
+        append(if (registry == true && status == Status.FAILED) "parcial · registro presente" else status.label)
+        if (serverExit != null) append(" · servidor=$serverExit timeout=$serverTimeout")
         if (exit != null) append(" · exit=$exit · $elapsedMs ms · timeout=$timeout")
     }
 }
@@ -42,7 +47,13 @@ internal class Diagnostics {
         measurements.remove(TestMode.INTERPRETER)
         measurements.remove(TestMode.DYNAREC)
         measurements.remove(TestMode.UNIX)
+        resetWine()
+    }
+
+    fun resetWine() {
         measurements.remove(TestMode.WINE)
+        measurements.remove(TestMode.SERVER)
+        measurements.remove(TestMode.PREFIX)
     }
 
     fun clear() {
@@ -56,7 +67,7 @@ internal class Diagnostics {
             "${info.model} · Android ${info.android} · ${abi(report)} · ${info.cpu}",
             "GPU ${info.gpu} · RAM ${info.ramMiB?.let { "$it MiB" } ?: "indisponível"} · " +
                 "Livre ${report.freeBytes / 1048576} MiB",
-            "Wine Lab ${report.wineLab.version ?: "indisponível"} · somente carregador",
+            "Wine Lab ${report.wineLab.version ?: "indisponível"} · servidor ${if (report.wineServerAvailable) "disponível" else "indisponível"}",
             "Box64 ${report.box64.version ?: "indisponível"} · " +
                 if (report.prepared) "preparado" else "sem preparação",
         )

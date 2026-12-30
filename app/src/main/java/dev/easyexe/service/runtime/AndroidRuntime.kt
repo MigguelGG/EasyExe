@@ -21,7 +21,10 @@ internal fun androidRuntime(context: Context): RuntimeManager {
         File(app.cacheDir, "runtime"),
     )
     return RuntimeManager(device, catalog, storage,
-        discoverWine = { WinePackage(File(app.companionInfo(WinePackage.ID, "Wine Lab").nativeLibraryDir)) },
+        discoverWine = {
+            val info = app.companionInfo(WinePackage.ID, "Wine Lab")
+            WinePackage(File(checkNotNull(info.nativeLibraryDir)), File(info.sourceDir))
+        },
     ) { app.installedBox64() }
 }
 

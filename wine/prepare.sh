@@ -25,7 +25,7 @@ download w/wine/wine_10.0~repack-6.debian.tar.xz 2a8343e7da627528a348e591fcf4531
 
 lib=build/payload/lib/arm64-v8a
 assets=build/payload/assets
-mkdir -p "$lib" "$assets" build/source
+mkdir -p "$lib" "$assets/wine" build/source
 cp "$work"/wine_*.{dsc,xz} build/source/
 cp prepare.sh build/source/
 for pkg in wine64 libunwind8 liblzma5; do
@@ -36,6 +36,8 @@ dpkg-deb --fsys-tarfile "$work"/libwine_*.deb | tar -xC "$work" \
     "./$base/wine/x86_64-unix/ntdll.so" ./usr/share/doc/libwine/copyright ./usr/share/wine/nls \
     "./$base/wine/x86_64-windows/ntdll.dll" "./$base/wine/x86_64-windows/wineboot.exe"
 cp "$work/usr/lib/wine/wine64" "$lib/libwine_loader.so"
+cp "$work/usr/lib/wine/wineserver64" "$lib/libwine_server.so"
+cp "$work/usr/share/wine/nls/"{l_intl,locale}.nls "$assets/wine/"
 cp "$work/$base/wine/x86_64-unix/ntdll.so" "$lib/libwine_ntdll.so"
 cp -L "$work/$base/libunwind.so.8" "$lib/libwine_unwind.so"
 cp -L "$work/$base/liblzma.so.5" "$lib/libwine_lzma.so"

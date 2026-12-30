@@ -8,8 +8,8 @@ android {
         applicationId = "dev.easyexe.box64"
         minSdk = 29
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.4.4-3"
+        versionCode = 4
+        versionName = "0.4.4-4"
     }
     packaging.jniLibs {
         useLegacyPackaging = true

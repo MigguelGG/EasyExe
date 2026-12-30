@@ -27,6 +27,8 @@ internal data class ProbeResult(
     val summary: String,
     val events: List<Event>,
     val process: ProcessResult,
+    val serverProcess: ProcessResult? = null,
+    val prefixRegistry: Boolean? = null,
 )
 
 internal class RuntimeManager(
@@ -50,25 +52,30 @@ internal class RuntimeManager(
             var prepared = false
             var unixAvailable = false
             var wineSupported = false
+            var serverSupported = false
             val box64 = try {
                 val module = verifiedModule()
                 prepared = storage.contains(module.stamp)
                 if (!prepared || interpreted != module.stamp) interpreted = null
                 unixAvailable = module.hasUnix
                 wineSupported = module.supportsWine
+                serverSupported = module.supportsWineServer
                 ComponentStatus(Box64Package.VERSION)
             } catch (e: Exception) {
                 interpreted = null
                 ComponentStatus(issue = e.message ?: "Módulo indisponível.")
             }
             val wine = try {
-                discoverWine().verify()
+                val pkg = discoverWine()
+                pkg.verify()
+                serverSupported = serverSupported && pkg.hasServer
                 ComponentStatus(WinePackage.VERSION)
             } catch (e: Exception) {
                 ComponentStatus(issue = e.message ?: "Wine Lab indisponível.")
             }
             RuntimeReport(device, catalog.inspect() + (Component.BOX64 to box64),
-                storage.freeBytes(), storage.hasRemovableFiles(), prepared, interpreted != null, unixAvailable, wine, wineSupported)
+                storage.freeBytes(), storage.hasRemovableFiles(), prepared, interpreted != null, unixAvailable,
+                wine, wineSupported, serverSupported && wine.verified && box64.verified, storage.hasLabPrefix())
         }
     }
 
@@ -99,15 +106,34 @@ internal class RuntimeManager(
 
     suspend fun runBox64(dynarec: Boolean) = runGuest(Box64Probe(dynarec))
 
-    suspend fun runWineVersion() = mutex.withLock {
+    suspend fun runWineVersion() = wineTest { module, test ->
+        execute(test, module.wineCommand(test), test.root)
+    }
+
+    suspend fun runWineServer() = wineTest(server = true) { module, test ->
+        execute(WineServerVersion(test), module.wineServerCommand(test, versionOnly = true), test.root)
+    }
+
+    suspend fun runWinePrefix() = wineTest(server = true, prefix = true) { module, test ->
+        storage.withWineHome { home -> WinePrefix(home).attempt(test, module, runner) }
+    }
+
+    suspend fun removeLabPrefix() = mutex.withLock {
+        withContext(Dispatchers.IO) { storage.removeLabPrefix() }
+    }
+
+    private suspend fun wineTest(
+        server: Boolean = false, prefix: Boolean = false,
+        run: suspend (Box64Package, WineVersion) -> ProbeResult,
+    ) = mutex.withLock {
         withContext(Dispatchers.IO) {
             val module = verifiedModule()
             check(storage.contains(module.stamp) && interpreted == module.stamp) {
                 "Prepare o Box64 e valide o interpretador nesta sessão."
             }
-            discoverWine().inSession(storage.startSession()) { test ->
-                execute(test, module.wineCommand(test), test.root)
-            }
+            val wine = discoverWine()
+            check(!server || (module.supportsWineServer && wine.hasServer)) { "Atualize Box64 e Wine Lab." }
+            wine.inSession(storage.startSession(), if (prefix) storage else null) { test -> run(module, test) }
         }
     }
 

@@ -92,3 +92,126 @@
 +
  // some my_XXX declare and defines
  int32_t my___libc_start_main(x64emu_t* emu, int (*main) (int, char * *, char * *),
+--- a/src/wrapped/wrappedlibc_private.h
++++ b/src/wrapped/wrappedlibc_private.h
+@@ -201,11 +201,23 @@
+ DATA(__ctype_b, 8)
+ #endif
++#ifdef ANDROID
++GO2(__ctype_b_loc, pFv, easyexe_ctype_b)
++#else
+ GO(__ctype_b_loc, pFv)
++#endif
+ GO(__ctype_get_mb_cur_max, LFv)
+ //GO(__ctype_init, 
+ DATAM(__ctype_tolower, 8)
++#ifdef ANDROID
++GO2(__ctype_tolower_loc, pFv, easyexe_ctype_lower)
++#else
+ GO(__ctype_tolower_loc, pFv)
++#endif
+ DATAM(__ctype_toupper, 8)
++#ifdef ANDROID
++GO2(__ctype_toupper_loc, pFv, easyexe_ctype_upper)
++#else
+ GO(__ctype_toupper_loc, pFv)
++#endif
+ //DATAB(__curbrk, 
+ GO(cuserid, pFp)
+@@ -1408,5 +1420,9 @@
+ GO(nice, iFi)
+ //DATAB(_nl_domain_bindings, 
++#ifdef ANDROID
++GO2(nl_langinfo, pFi, easyexe_langinfo)
++#else
+ GO(nl_langinfo, pFi)
++#endif
+ GO(__nl_langinfo_l, pFip)
+ GOW(nl_langinfo_l, pFip)
+--- a/src/wrapped/wrappedlibc.c
++++ b/src/wrapped/wrappedlibc.c
+@@ -3465,6 +3465,43 @@
+ 
+ #ifdef ANDROID
++#include <langinfo.h>
++#include <sys/auxv.h>
++
++static int easyexe_debian_wine(void)
++{
++    const char* compat = getenv("BOX64_EASYEXE_WINE");
++    return compat && !strcmp(compat, "10.0~repack-6");
++}
++
++// GNU libc's x86-64 C-locale ABI exposes tables indexed by every byte,
++// EOF and negative signed chars. Classification bits are in network order.
++static uint16_t easyexe_class[384];
++static int32_t easyexe_lower[384], easyexe_upper[384];
++static const uint16_t* easyexe_class_p = easyexe_class + 128;
++static const int32_t* easyexe_lower_p = easyexe_lower + 128;
++static const int32_t* easyexe_upper_p = easyexe_upper + 128;
++EXPORT const uint16_t** easyexe_ctype_b(void) { return &easyexe_class_p; }
++EXPORT const int32_t** easyexe_ctype_lower(void) { return &easyexe_lower_p; }
++EXPORT const int32_t** easyexe_ctype_upper(void) { return &easyexe_upper_p; }
++
+ void ctSetup()
+ {
++    for (int i = 0; i < 384; i++) {
++        int c = (unsigned char)(i-128);
++        int bits = !!isupper(c) | (!!islower(c) << 1) | (!!isalpha(c) << 2)
++            | (!!isdigit(c) << 3) | (!!isxdigit(c) << 4) | (!!isspace(c) << 5)
++            | (!!isprint(c) << 6) | (!!isgraph(c) << 7) | (!!isblank(c) << 8)
++            | (!!iscntrl(c) << 9) | (!!ispunct(c) << 10) | (!!isalnum(c) << 11);
++        easyexe_class[i] = htons(bits);
++        easyexe_lower[i] = i == 127 ? EOF : tolower(c);
++        easyexe_upper[i] = i == 127 ? EOF : toupper(c);
++    }
++}
++
++// Wine 10 Unix ntdll calls nl_langinfo(CODESET). glibc item 14 means
++// DAY_7 on Bionic, giving the guest a weekday instead of the charset.
++EXPORT char* easyexe_langinfo(int item)
++{
++    return nl_langinfo(item == 14 && easyexe_debian_wine() ? CODESET : item);
+ }
+ #else
+@@ -3565,4 +3602,15 @@
+ {
+     if(path && isProcSelf(path, "exe")) {
++#ifdef ANDROID
++        // Wine locates share/wine/nls relative to its loader and server.
++        // Use the guest path to the same verified ELF, not the ABI directory.
++        const char* guest = emu->context->argv[0];
++        if (easyexe_debian_wine() && guest && guest[0] == '/'
++            && strlen(guest) < PATH_MAX) {
++            char canonical[PATH_MAX];
++            if (realpath(guest, canonical) && !strcmp(canonical, emu->context->fullpath))
++                return resolved_path ? strcpy(resolved_path, guest) : strdup(guest);
++        }
++#endif
+         return realpath(emu->context->fullpath, resolved_path);
+     }
+@@ -4862,4 +4910,8 @@
+ #endif
+ EXPORT long my_sysconf(x64emu_t* emu, int what) {
++#ifdef ANDROID
++    // glibc x86-64 and Bionic use different numeric sysconf constants.
++    if (what == 30 && easyexe_debian_wine()) return sysconf(_SC_PAGESIZE);
++#endif
+     if(what==_SC_NPROCESSORS_ONLN) {
+         return box64_sysinfo.box64_ncpu;
+@@ -4973,6 +5025,13 @@
+ EXPORT char* secure_getenv(const char* name)
+ {
+-    // ignoring the "secure" part for now
+-    //TODO: better handling of user and process ID
++#ifdef ANDROID
++    if (getauxval(AT_SECURE)) return NULL;
++    if (easyexe_debian_wine() && !strcmp(name, "TMPDIR")) {
++        // Debian fixes/temporary-directory.patch frees this result in
++        // server_tmpdir(). Never hand it a pointer into the environment.
++        const char* temp = getenv(name);
++        return temp ? strdup(temp) : NULL;
++    }
++#endif
+     return getenv(name);
+ }

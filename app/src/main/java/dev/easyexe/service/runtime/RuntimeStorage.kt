@@ -2,7 +2,13 @@ package dev.easyexe.service.runtime
 
 import java.io.File
 import java.io.InputStream
+import java.io.IOException
+import java.nio.file.FileVisitResult
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.security.MessageDigest
 
@@ -24,18 +30,29 @@ internal class RuntimeStorage(
     private val reserve = 8L * 1024 * 1024
 
     fun freeBytes() = available(shared.parentFile!!)
-    fun hasRemovableFiles() = listOf(shared, cache).any { it.list()?.isNotEmpty() == true }
+    fun hasRemovableFiles() = listOf(shared, cache).any { directory ->
+        val path = directory.toPath()
+        Files.isSymbolicLink(path) || (Files.isDirectory(path, NOFOLLOW_LINKS) &&
+            Files.newDirectoryStream(path).use { it.iterator().hasNext() })
+    }
+
+    private fun privateDirectory(directory: File): File {
+        val path = directory.toPath()
+        check(!Files.isSymbolicLink(path)) { "Diretório do runtime inválido." }
+        return Files.createDirectories(path).toFile()
+    }
 
     fun startSession(): File {
         check(freeBytes() >= reserve) { "Pouco espaço para o diagnóstico. Libere ao menos 8 MiB." }
-        return Files.createDirectories(cache.toPath()).toFile()
+        return privateDirectory(cache)
     }
 
     // The caller supplies metadata from a trusted catalog and a streaming source.
     // Never unpack executables here or copy these files into individual prefixes.
     fun contains(pack: DataPack): Boolean {
         val file = File(shared, pack.name)
-        return file.isFile && file.length() == pack.bytes &&
+        return Files.isDirectory(shared.toPath(), NOFOLLOW_LINKS) &&
+            Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS) && file.length() == pack.bytes &&
             file.inputStream().use { it.digest() } == pack.sha256
     }
 
@@ -43,7 +60,7 @@ internal class RuntimeStorage(
         val target = File(shared, pack.name)
         if (contains(pack)) return target
         check(freeBytes() - reserve >= pack.bytes) { "Espaço insuficiente para ${pack.name}." }
-        Files.createDirectories(shared.toPath())
+        privateDirectory(shared)
         val temp = File.createTempFile("pack-", ".part", shared)
         try {
             val digest = MessageDigest.getInstance("SHA-256")
@@ -71,12 +88,48 @@ internal class RuntimeStorage(
         }
     }
 
-    fun clearOptionalData() {
-        for (dir in listOf(shared, cache)) {
-            // Files.walk does not follow symbolic links by default.
-            if (dir.exists()) Files.walk(dir.toPath()).use { paths ->
-                paths.sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) }
-            }
+    // This dedicated diagnostic prefix never shares paths with the imported targets.
+    private val lab = File(shared.parentFile, "wine10")
+    suspend fun <T> withWineHome(run: suspend (File) -> T): T {
+        check(freeBytes() >= reserve) { "Pouco espaço para o prefixo de teste." }
+        privateDirectory(lab)
+        val prefix = privateDirectory(lab.resolve("p"))
+        val marker = prefix.resolve("wineserver")
+        if (Files.exists(marker.toPath(), NOFOLLOW_LINKS)) {
+            check(Files.isRegularFile(marker.toPath(), NOFOLLOW_LINKS) && marker.length() == 11L &&
+                marker.readText().matches(Regex("wine-[a-zA-Z0-9]{6}"))) { "Remova o prefixo de teste inválido." }
+        }
+        val tmp = lab.resolve("t")
+        removeDirectories(listOf(tmp))
+        privateDirectory(tmp)
+        try {
+            return run(lab)
+        } finally {
+            removeDirectories(listOf(tmp))
+        }
+    }
+
+    fun hasLabPrefix() = Files.exists(lab.toPath(), NOFOLLOW_LINKS)
+    fun removeLabPrefix() = removeDirectories(listOf(lab))
+    fun clearOptionalData() = removeDirectories(listOf(shared, cache))
+
+    private fun removeDirectories(directories: List<File>) {
+        for (dir in directories) {
+            val root = dir.toPath()
+            if (!Files.exists(root, NOFOLLOW_LINKS)) continue
+            // Post-order deletion uses memory proportional to nesting depth and never follows links.
+            Files.walkFileTree(root, object : SimpleFileVisitor<Path>() {
+                override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    Files.deleteIfExists(file)
+                    return FileVisitResult.CONTINUE
+                }
+
+                override fun postVisitDirectory(dir: Path, exc: IOException?): FileVisitResult {
+                    if (exc != null) throw exc
+                    Files.deleteIfExists(dir)
+                    return FileVisitResult.CONTINUE
+                }
+            })
         }
     }
 }

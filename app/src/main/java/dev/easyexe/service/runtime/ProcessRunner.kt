@@ -1,7 +1,6 @@
 package dev.easyexe.service.runtime
 
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -19,6 +18,8 @@ internal data class ProcessResult(
     val elapsedMs: Long = 0,
 )
 
+private val wineVariables = setOf("WINEPREFIX", "WINEDLLPATH", "WINELOADER", "WINESERVER", "WINELOADERNOEXEC")
+
 /** One direct child per session. Only the backend supplies the argument vector. */
 internal class ProcessRunner(
     private val timeoutMs: Long = 5_000,
@@ -33,7 +34,7 @@ internal class ProcessRunner(
             put("HOME", directory.absolutePath)
             put("TMPDIR", directory.absolutePath)
             put("LANG", "C")
-            require(variables.keys.all { it.startsWith("BOX64_") || it in setOf("WINEPREFIX", "WINEDLLPATH", "WINELOADER") })
+            require(variables.keys.all { it.startsWith("BOX64_") || it in wineVariables })
             putAll(variables)
         }
         ensureActive()
@@ -45,19 +46,31 @@ internal class ProcessRunner(
         }
         try {
             child.outputStream.close()
-            val out = async(Dispatchers.IO) { child.inputStream.capture() }
-            val err = async(Dispatchers.IO) { child.errorStream.capture() }
+            val out = Capture(child.inputStream)
+            val err = Capture(child.errorStream)
+            val budget = TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+            val poll = TimeUnit.MILLISECONDS.toNanos(10)
             var timedOut = false
-            while (!child.waitFor(50, TimeUnit.MILLISECONDS)) {
+            while (true) {
                 currentCoroutineContext().ensureActive()
-                if (System.nanoTime() - began >= TimeUnit.MILLISECONDS.toNanos(timeoutMs)) {
-                    timedOut = true
-                    stop(child)
+                // A server may still hold the write ends after the launcher exits.
+                // Read only pending bytes, giving both channels a turn before waiting.
+                val exited = !child.isAlive
+                val stdoutRead = out.drain()
+                val stderrRead = err.drain()
+                if (exited) break
+                val remaining = budget - (System.nanoTime() - began)
+                if (remaining <= 0) {
+                    if (child.isAlive) {
+                        timedOut = true
+                        stop(child)
+                    }
                     break
                 }
+                if (!stdoutRead && !stderrRead) child.waitFor(minOf(poll, remaining), TimeUnit.NANOSECONDS)
             }
             val elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - began)
-            ProcessResult(out.await(), err.await(), child.exitValue(), timedOut, elapsed)
+            ProcessResult(out.text(), err.text(), child.exitValue(), timedOut, elapsed)
         } finally {
             if (child.isAlive) stop(child)
             child.inputStream.close()
@@ -74,18 +87,26 @@ internal class ProcessRunner(
         }
     }
 
-    // Keep draining both pipes after reaching the limit, even without a newline.
-    private fun InputStream.capture(): String {
-        val buffer = ByteArray(1024)
-        val data = ByteArrayOutputStream()
-        var truncated = false
-        while (true) {
-            val count = read(buffer)
-            if (count < 0) break
-            val keep = minOf(count, 4096 - data.size())
-            data.write(buffer, 0, keep)
-            if (keep < count) truncated = true
+    private class Capture(private val input: InputStream) {
+        private val buffer = ByteArray(4096)
+        private val data = ByteArrayOutputStream()
+        private var truncated = false
+
+        // Bound each pass even if a child floods one channel continuously.
+        fun drain(): Boolean {
+            var pending = minOf(input.available(), 64 * 1024)
+            if (pending == 0) return false
+            while (pending > 0) {
+                val count = input.read(buffer, 0, minOf(pending, buffer.size))
+                if (count <= 0) break
+                val keep = minOf(count, buffer.size - data.size())
+                data.write(buffer, 0, keep)
+                if (keep < count) truncated = true
+                pending -= count
+            }
+            return true
         }
-        return data.toString("UTF-8") + if (truncated) " [truncado]" else ""
+
+        fun text() = data.toString("UTF-8") + if (truncated) " [truncado]" else ""
     }
 }

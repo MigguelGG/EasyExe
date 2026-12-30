@@ -50,6 +50,8 @@ jobs:
           grep -F 'QEMU AArch64:' "$tests.RuntimeTest.xml"
           grep -F 'QEMU Box64: dynarec=false' "$tests.Box64Test.xml"
           grep -F 'QEMU Box64: dynarec=true' "$tests.Box64Test.xml"
+          grep -F 'QEMU wineserver:' "$tests.Box64Test.xml"
+          grep -F 'QEMU prefix:' "$tests.Box64Test.xml" > /dev/null
           grep -F 'QEMU Wine:' "$tests.Box64Test.xml"
           grep -F 'QEMU Unix:' "$tests.Box64Test.xml"
           grep -F 'QEMU Unix missing DSO:' "$tests.Box64Test.xml"

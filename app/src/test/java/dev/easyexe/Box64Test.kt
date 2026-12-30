@@ -88,7 +88,7 @@ class Box64Test {
         val arm = Device(listOf("arm64-v8a"), true)
         val catalog = NativeCatalog(folder.newFolder("app"), arm) { emptyMap() }
         val storage = RuntimeStorage(File(folder.root, "components"), File(folder.root, "cache"))
-        return RuntimeManager(arm, catalog, storage, runner, { WinePackage(folder.root) }) { Box64Package(folder.root, props) }
+        return RuntimeManager(arm, catalog, storage, runner, { WinePackage(folder.root, System.getProperty("wine.apk")?.let(::File)) }) { Box64Package(folder.root, props) }
     }
 
     @Test fun companionMustBePreparedAndAllBinariesIntactBeforeLaunch() = runBlocking {
@@ -142,7 +142,7 @@ class Box64Test {
         })
         assertFalse(runtime.inspect().wineLab.verified)
         ZipFile(path).use { apk ->
-            for (key in listOf("loader", "ntdll", "unwind", "lzma")) {
+            for (key in listOf("loader", "ntdll", "unwind", "lzma", "server")) {
                 val file = folder.root.resolve("libwine_$key.so")
                 apk.getInputStream(apk.getEntry("lib/arm64-v8a/${file.name}")).use { input ->
                     file.outputStream().use { input.copyTo(it) }
@@ -160,6 +160,22 @@ class Box64Test {
         println("QEMU Wine: ${result.process}")
         assertTrue(result.toString(), result.passed)
         assertEquals("wine-10.0 (Debian 10.0~repack-6)\n", result.process.stdout)
+        assertTrue(report.wineServerAvailable)
+        val server = runtime.runWineServer()
+        println("QEMU wineserver: ${server.process}")
+        assertTrue(server.toString(), server.passed)
+        val prefix = runtime.runWinePrefix()
+        println("QEMU prefix: $prefix")
+        assertEquals(0, prefix.serverProcess?.exitCode)
+        assertEquals(true, prefix.prefixRegistry)
+        assertFalse(prefix.passed)
+        assertFalse(prefix.process.timedOut)
+        assertEquals(53, prefix.process.exitCode)
+        assertTrue(prefix.process.stderr.contains("c0000135"))
+        runtime.clearOptionalData()
+        assertTrue(runtime.inspect().labPrefix)
+        runtime.removeLabPrefix()
+        assertFalse(runtime.inspect().labPrefix)
         assertFalse(folder.root.resolve("cache").list().orEmpty().any { it.startsWith("wine-") })
         folder.root.resolve("libwine_ntdll.so").appendBytes(byteArrayOf(1))
         assertFalse(runtime.inspect().wineLab.verified)

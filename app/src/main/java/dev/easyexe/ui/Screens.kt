@@ -286,7 +286,7 @@ private fun Box64Panel(state: UiState, model: MainViewModel) {
     }
     if (box.verified) {
         HorizontalDivider(color = Line)
-        Text("WINE LAB · CARREGADOR x64", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text("WINE LAB · x64", fontSize = 14.sp, fontWeight = FontWeight.Bold)
         val wine = runtime.wineLab
         Text(when {
             !runtime.wineSupported -> "Atualize o módulo Box64 para testar o Wine."
@@ -294,13 +294,33 @@ private fun Box64Panel(state: UiState, model: MainViewModel) {
             else -> "Debian ${wine.version} · teste de versão · ${state.wine}"
         }, color = Muted, fontSize = 12.sp)
         if (wine.verified) {
-            Text("Somente --version. Sem prefixo Windows funcional.", color = Muted, fontSize = 12.sp)
+            val ready = !state.busy && state.interpreterPassed && runtime.interpreterApproved
+            if (runtime.wineServerAvailable) {
+                Text("wineserver · ${state.server}\nPrefixo · ${state.prefix}", fontSize = 12.sp)
+                Text("Diagnóstico parcial. Faltam módulos Windows para concluir o wineboot.",
+                    color = Muted, fontSize = 12.sp)
+            } else Text("Atualize Wine Lab e Box64 para testar o servidor.", color = Muted, fontSize = 12.sp)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Action("TESTAR WINE", enabled = !state.busy && runtime.wineSupported &&
                     state.interpreterPassed && runtime.interpreterApproved, onClick = model::runWine)
+                if (runtime.wineServerAvailable) {
+                    Action("TESTAR SERVIDOR", enabled = ready, onClick = model::runServer)
+                    Action("TESTAR PREFIXO", enabled = ready, onClick = model::runPrefix)
+                }
                 Action("GERENCIAR WINE", enabled = !state.busy) { manage(WinePackage.ID) }
             }
         }
+    }
+    if (runtime.labPrefix) {
+        var confirm by remember { mutableStateOf(false) }
+        Action("REMOVER PREFIXO DE TESTE", danger = true, enabled = !state.busy) { confirm = true }
+        if (confirm) AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("Remover o prefixo de teste do Wine Lab?") },
+            text = { Text("Os itens importados e o Workspace serão preservados.") },
+            confirmButton = { TextButton(onClick = { confirm = false; model.removePrefix() }) { Text("REMOVER") } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("CANCELAR") } },
+        )
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Action("VERIFICAR", enabled = !state.busy, onClick = model::checkRuntime)
