@@ -42,6 +42,20 @@ class MainActivityTest {
         }
     }
 
+    @Test fun unsupportedAbiShowsDiagnosticsWithoutPretendingToRun() {
+        org.robolectric.shadows.ShadowBuild.setSupportedAbis(arrayOf("x86_64"))
+        ActivityScenario.launch(MainActivity::class.java).use {
+            awaitText("Nenhum arquivo importado")
+            tap("CONFIG")
+            compose.onNodeWithText("TESTAR ARM64").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+            compose.onNodeWithText("Requer processo ARM64.", substring = true).assertExists()
+            compose.onNodeWithText("Box64 ou FEX", substring = true).assertExists()
+            tap("VER LOGS")
+            awaitText("Execução Windows simulada")
+            compose.onNodeWithText("exit=42").assertDoesNotExist()
+        }
+    }
+
     @Test fun importFromDocumentPickerAndRequestShortcut() {
         val uri = Uri.parse("content://documents/42")
         Robolectric.buildContentProvider(DocumentProvider::class.java).create("documents")

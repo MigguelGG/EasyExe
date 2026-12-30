@@ -22,12 +22,21 @@ jobs:
           java-version: '17'
           cache: gradle
 
-      - name: Instalar Android SDK 35 e Build Tools 35.0.0
+      - name: Instalar Android SDK 35, Build Tools 35.0.0 e NDK r28c
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "platform-tools" "ndk;28.2.13676358"
+
+      - name: Instalar QEMU para testar o ELF ARM64 do APK
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-user
+          qemu-aarch64 --version
 
       - name: Compilar APK Debug, executar testes unitários e Lint
-        run: ./gradlew --no-daemon --stacktrace --continue :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+        run: |
+          ./gradlew --no-daemon --stacktrace --continue -PprobeQemu="$(command -v qemu-aarch64)" \
+            :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest
+          grep -F 'QEMU AArch64:' app/build/test-results/testDebugUnitTest/TEST-dev.easyexe.RuntimeTest.xml
 
       - name: Publicar APK Debug
         uses: actions/upload-artifact@v6

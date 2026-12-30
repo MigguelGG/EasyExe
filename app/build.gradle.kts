@@ -1,3 +1,5 @@
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -7,22 +9,90 @@ plugins {
 android {
     namespace = "dev.easyexe"
     compileSdk = 35
+    ndkVersion = "28.2.13676358"
 
     defaultConfig {
         applicationId = "dev.easyexe"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 2
+        versionName = "0.2.1"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     testOptions { unitTests.isIncludeAndroidResources = true }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+    packaging.jniLibs {
+        // PackageManager must install the executable in nativeLibraryDir.
+        useLegacyPackaging = true
+        keepDebugSymbols += "**/libeasyexe_probe.so"
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
 kotlin { jvmToolchain(17) }
+
+// A freestanding executable, not a JNI library. The lib*.so name is for PackageManager.
+abstract class CompileProbe : DefaultTask() {
+    @get:InputFile abstract val source: RegularFileProperty
+    @get:InputFile abstract val ndkRevision: RegularFileProperty
+    @get:OutputDirectory abstract val nativeOutput: DirectoryProperty
+    @get:OutputDirectory abstract val assetOutput: DirectoryProperty
+    @get:Inject abstract val commands: ExecOperations
+
+    @TaskAction fun compile() {
+        val prebuilt = ndkRevision.get().asFile.parentFile.resolve("toolchains/llvm/prebuilt")
+        val bin = prebuilt.listFiles().orEmpty().single { it.isDirectory }.resolve("bin")
+        val clang = bin.resolve(if (bin.resolve("clang.exe").exists()) "clang.exe" else "clang")
+        val elf = nativeOutput.file("arm64-v8a/libeasyexe_probe.so").get().asFile
+        elf.parentFile.mkdirs()
+        commands.exec {
+            commandLine(clang, "--target=aarch64-linux-android26", "-nostdlib", "-fPIE",
+                "-Wl,-pie,--no-dynamic-linker,-z,noexecstack,-z,max-page-size=16384,-s",
+                source.get().asFile, "-o", elf)
+        }
+        val hash = MessageDigest.getInstance("SHA-256").digest(elf.readBytes())
+            .joinToString("") { "%02x".format(it) }
+        val manifest = assetOutput.file("easyexe-probe.properties").get().asFile
+        manifest.parentFile.mkdirs()
+        manifest.writeText("version=1\nsha256=$hash\n")
+    }
+}
+
+androidComponents.onVariants { variant ->
+    val name = variant.name.replaceFirstChar { it.uppercase() }
+    val task = tasks.register<CompileProbe>("compile${name}Arm64Probe") {
+        source.set(layout.projectDirectory.file("src/main/native/probe.S"))
+        ndkRevision.set(androidComponents.sdkComponents.ndkDirectory.map { it.file("source.properties") })
+    }
+    checkNotNull(variant.sources.jniLibs).addGeneratedSourceDirectory(task, CompileProbe::nativeOutput)
+    checkNotNull(variant.sources.assets).addGeneratedSourceDirectory(task, CompileProbe::assetOutput)
+}
+
+// Optional host integration test against the exact ELF and manifest from the debug APK.
+providers.gradleProperty("probeQemu").orNull?.let { emulator ->
+    tasks.withType<Test>().matching { it.name == "testDebugUnitTest" }.configureEach {
+        dependsOn("assembleDebug")
+        val apk = layout.buildDirectory.file("outputs/apk/debug/app-debug.apk")
+        inputs.file(apk)
+        systemProperty("probe.apk", apk.get().asFile.absolutePath)
+        systemProperty("probe.qemu", emulator)
+    }
+}
+
+// The experimental Linux/glibc adapter exists only on the test classpath when requested.
+providers.gradleProperty("box64Lab").orNull?.let { lab ->
+    require(providers.gradleProperty("probeQemu").isPresent) { "Informe -PprobeQemu também." }
+    android.sourceSets.getByName("test").java.srcDir("../experiments/box64/test")
+    tasks.withType<Test>().matching { it.name == "testDebugUnitTest" }.configureEach {
+        systemProperty("box64.lab", lab)
+        inputs.files("$lab/usr/bin/box64", "$lab/probe-x86_64")
+    }
+}
 
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.04.01"))
@@ -39,4 +109,6 @@ dependencies {
     testImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250107")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }

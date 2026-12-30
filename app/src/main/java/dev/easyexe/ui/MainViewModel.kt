@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import dev.easyexe.BuildConfig
 import dev.easyexe.data.Architecture
 import dev.easyexe.data.Event
 import dev.easyexe.data.Library
@@ -11,10 +12,15 @@ import dev.easyexe.data.Profile
 import dev.easyexe.data.Target
 import dev.easyexe.data.TargetRepository
 import dev.easyexe.service.MockRunner
+import dev.easyexe.service.runtime.RuntimeReport
+import dev.easyexe.service.runtime.androidRuntime
 import dev.easyexe.util.HomeShortcuts
 import dev.easyexe.util.documentName
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,6 +38,9 @@ data class UiState(
     val events: List<Event> = emptyList(),
     val busy: Boolean = false,
     val ready: Boolean = false,
+    val runtime: RuntimeReport? = null,
+    val probeRunning: Boolean = false,
+    val diagnostic: String? = null,
 ) {
     val selected: Target? get() = library.targets.find { it.id == selectedId }
 }
@@ -39,6 +48,8 @@ data class UiState(
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val repository = TargetRepository(app.filesDir)
     private val runner = MockRunner()
+    private val runtime by lazy { androidRuntime(app) }
+    private var probeJob: Job? = null
     private val mutableState = MutableStateFlow(UiState())
     val state = mutableState.asStateFlow()
     val workspace = repository.workspace.path
@@ -53,8 +64,52 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun load() = perform {
         val library = withContext(Dispatchers.IO) { repository.load() }
+        refreshRuntime()
         current = current.copy(library = library, ready = true, selectedId = library.targets.firstOrNull()?.id)
-        record(Event("EasyExe 0.1 · Modo de simulação ativo."))
+        record(Event("EasyExe ${BuildConfig.VERSION_NAME} · Execução Windows simulada."))
+    }
+
+    private suspend fun refreshRuntime() {
+        try {
+            val snapshot = withContext(Dispatchers.IO) { runtime.inspect() }
+            current = current.copy(runtime = snapshot)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            current = current.copy(runtime = null)
+            record(Event("Diagnóstico indisponível: ${e.message}", error = true))
+        }
+    }
+
+    fun runProbe() = perform {
+        probeJob = currentCoroutineContext().job
+        current = current.copy(probeRunning = true, diagnostic = null)
+        record(Event("[ARM64] Iniciando diagnóstico nativo."))
+        try {
+            val result = runtime.runProbe()
+            result.events.forEach(::record)
+            current = current.copy(diagnostic = result.summary)
+        } catch (cancelled: CancellationException) {
+            current = current.copy(diagnostic = "Teste cancelado.")
+            record(Event("[ARM64] Teste cancelado."))
+            throw cancelled
+        } catch (e: Exception) {
+            val message = "[ARM64] ${e.message ?: "Falha no diagnóstico."}"
+            current = current.copy(diagnostic = message)
+            report(message, error = true)
+        } finally {
+            probeJob = null
+            current = current.copy(probeRunning = false)
+        }
+        refreshRuntime()
+    }
+
+    fun stopProbe() { probeJob?.cancel() }
+
+    fun clearRuntimeData() = perform {
+        runtime.clearOptionalData()
+        refreshRuntime()
+        report("Cache e componentes opcionais removidos.")
     }
 
     // As ações começam na thread principal. Só há uma alteração em disco por vez.
@@ -102,6 +157,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         val item = library.targets.first()
+        refreshRuntime()
         current = current.copy(library = library, selectedId = item.id, tab = Tab.INSTALADOS)
         record(Event("Importado · ${item.name}"))
     }
@@ -135,6 +191,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         record(Event("Removido · ${item.name}"))
         if (!removed) report("Restaram arquivos em ${item.prefix}.", error = true)
         HomeShortcuts.disable(getApplication(), item.id)
+        refreshRuntime()
     }
 
     fun clearLogs() { current = current.copy(events = emptyList()) }

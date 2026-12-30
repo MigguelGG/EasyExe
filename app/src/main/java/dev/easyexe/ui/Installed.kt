@@ -174,6 +174,6 @@ private fun SystemIndicators(item: Target) {
         Text("PREFIXO: ${item.id.take(8)}", color = Muted, fontSize = 10.sp, maxLines = 1)
         Text("MEM USADA / TOTAL (APROX.): ${memory ?: "INDISPONÍVEL"}", color = Muted, fontSize = 10.sp, maxLines = 1)
         Text("GPU: INDISPONÍVEL", color = Muted, fontSize = 10.sp, maxLines = 1)
-        Text("RUNTIME: SIMULADO", color = Muted, fontSize = 10.sp, maxLines = 1)
+        Text("WINDOWS: SIMULADO", color = Muted, fontSize = 10.sp, maxLines = 1)
     }
 }

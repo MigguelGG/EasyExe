@@ -6,7 +6,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -15,6 +15,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.easyexe.R
+import dev.easyexe.BuildConfig
 import dev.easyexe.data.Event
 import dev.easyexe.data.Profile
 import java.time.Instant
@@ -67,7 +68,7 @@ internal fun DevEasy(workspace: String) {
             Tag("PRONTO")
         }
         Text("Ferramentas", fontWeight = FontWeight.SemiBold)
-        Text("Catálogo de referência. Downloads indisponíveis na v0.1.", color = Muted, fontSize = 13.sp)
+        Text("Catálogo de referência. Downloads indisponíveis nesta versão.", color = Muted, fontSize = 13.sp)
         listOf("Notepad++", "Git Portable", "Python Portable", "VS Code").forEach { name ->
             HorizontalDivider(color = Line)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -80,7 +81,7 @@ internal fun DevEasy(workspace: String) {
 }
 
 @Composable
-internal fun Settings(default: Profile, busy: Boolean, setDefault: (Profile) -> Unit) {
+internal fun Settings(state: UiState, model: MainViewModel) {
     Heading("Config")
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -89,9 +90,10 @@ internal fun Settings(default: Profile, busy: Boolean, setDefault: (Profile) -> 
         Text("Perfil padrão", fontWeight = FontWeight.SemiBold)
         Text("Aplicado a novas importações. Os itens existentes mantêm o próprio perfil.",
             fontSize = 14.sp, color = Muted)
-        Choices(listOf(Profile.SAFE, Profile.OPTIMIZED), default, { it.name }, !busy, setDefault)
+        Choices(listOf(Profile.SAFE, Profile.OPTIMIZED), state.library.defaultProfile, { it.name }, !state.busy, model::setDefault)
         HorizontalDivider(color = Line)
-        Field("EXECUÇÃO", "Simulada · EasyExe v0.1")
+        Field("WINDOWS", "Execução simulada · EasyExe v${BuildConfig.VERSION_NAME}")
+        RuntimePanel(state, model)
     }
 }
 
@@ -155,4 +157,56 @@ private fun EventLine(event: Event, compact: Boolean = false) {
         )
         event.exitCode?.let { Text("exit=$it", color = Mint, fontFamily = Mono, fontSize = 11.sp, lineHeight = 17.sp) }
     }
+}
+
+@Composable
+private fun RuntimePanel(state: UiState, model: MainViewModel) {
+    val runtime = state.runtime
+    if (runtime == null) {
+        Text("Diagnóstico nativo indisponível.", color = Muted, fontSize = 12.sp)
+        return
+    }
+    var confirmCleanup by remember { mutableStateOf(false) }
+    val probe = runtime.probe
+    Column(
+        Modifier.fillMaxWidth().background(Panel, Shape).border(1.dp, Line, Shape).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("DIAGNÓSTICO LINUX ARM64", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        val abi = runtime.device.abis.firstOrNull() ?: "ABI desconhecida"
+        val bits = if (runtime.device.is64Bit) 64 else 32
+        val binary = if (probe.verified) "ELF v${probe.version} verificado" else probe.issue
+        Text("$abi · Processo de $bits bits · $binary", color = Muted, fontSize = 12.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (state.probeRunning) {
+                Action("ENCERRAR", danger = true, onClick = model::stopProbe)
+            } else {
+                Action("TESTAR ARM64", primary = true, enabled = !state.busy && probe.verified,
+                    onClick = model::runProbe)
+            }
+            Action("VER LOGS") { model.navigate(Tab.LOGS) }
+        }
+        state.diagnostic?.let { Text(it, fontSize = 12.sp) }
+        Text("O teste usa apenas o binário do APK. O código esperado é 42.", color = Muted, fontSize = 12.sp)
+        HorizontalDivider(color = Line)
+        Field("DEPENDÊNCIAS WINDOWS AUSENTES", runtime.missingForWindows.joinToString(" · "))
+        Field("ESPAÇO LIVRE", "${runtime.freeBytes / (1024 * 1024)} MiB")
+        if (runtime.removable) {
+            Action("LIMPAR DADOS OPCIONAIS", enabled = !state.busy) { confirmCleanup = true }
+        } else {
+            Text("Sem componentes opcionais ou cache para remover.", color = Muted, fontSize = 12.sp)
+        }
+    }
+    if (confirmCleanup) AlertDialog(
+        onDismissRequest = { confirmCleanup = false },
+        title = { Text("Limpar dados do runtime?") },
+        text = { Text("Remove componentes opcionais e cache. Seus executáveis, prefixos e Workspace serão preservados.") },
+        confirmButton = {
+            TextButton(onClick = {
+                confirmCleanup = false
+                model.clearRuntimeData()
+            }) { Text("LIMPAR", color = Red) }
+        },
+        dismissButton = { TextButton(onClick = { confirmCleanup = false }) { Text("CANCELAR") } },
+    )
 }

@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.easyexe.BuildConfig
 import dev.easyexe.R
 
 internal val Base = Color(0xFF141128)
@@ -63,7 +64,7 @@ fun EasyExeApp(state: UiState, model: MainViewModel, pick: () -> Unit) {
                         Tab.INSTALAR -> Install(state.busy, pick)
                         Tab.DEVEASY -> DevEasy(model.workspace)
                         Tab.LOGS -> Logs(state.events, model::clearLogs)
-                        Tab.CONFIG -> Settings(state.library.defaultProfile, state.busy, model::setDefault)
+                        Tab.CONFIG -> Settings(state, model)
                     }
                 }
             }
@@ -84,7 +85,7 @@ private fun Sidebar(active: Tab, select: (Tab) -> Unit) {
                 Spacer(Modifier.width(9.dp))
                 Column {
                     Text("EASYEXE", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    Text("v0.1 / SIMULADO", fontSize = 8.sp, color = Muted)
+                    Text("v${BuildConfig.VERSION_NAME} / MOCK", fontSize = 8.sp, color = Muted)
                 }
             }
             Tab.entries.forEach { tab ->
@@ -112,7 +113,7 @@ private fun Sidebar(active: Tab, select: (Tab) -> Unit) {
             }
         }
         if (tall) Text(
-            "v0.1  /  MOCK", Modifier.align(Alignment.BottomStart).padding(16.dp),
+            "WINDOWS / SIMULADO", Modifier.align(Alignment.BottomStart).padding(16.dp),
             fontFamily = Mono, fontSize = 11.sp, color = Muted,
         )
     }
