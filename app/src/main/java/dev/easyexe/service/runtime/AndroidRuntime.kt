@@ -20,25 +20,32 @@ internal fun androidRuntime(context: Context): RuntimeManager {
         File(app.noBackupFilesDir, "runtime-components"),
         File(app.cacheDir, "runtime"),
     )
-    return RuntimeManager(device, catalog, storage) { app.installedBox64() }
+    return RuntimeManager(device, catalog, storage,
+        discoverWine = { WinePackage(File(app.companionInfo(WinePackage.ID, "Wine Lab").nativeLibraryDir)) },
+    ) { app.installedBox64() }
 }
 
 /** Signature check precedes reading the companion. No class loader or package code is imported. */
 @Suppress("DEPRECATION")
-private fun Context.installedBox64(): Box64Package {
+private fun Context.companionInfo(id: String, name: String): android.content.pm.ApplicationInfo {
     check(Build.VERSION.SDK_INT >= 29) { "Requer Android 10 ou superior." }
     val manager = packageManager
     val info = try {
-        manager.getApplicationInfo(Box64Package.ID, 0)
+        manager.getApplicationInfo(id, 0)
     } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
-        error("Módulo ausente. Instale EasyExe Box64 da mesma compilação.")
+        error("Módulo ausente. Instale EasyExe $name da mesma compilação.")
     }
     check(info.enabled) { "Módulo desativado no Android." }
     check(manager.checkSignatures(packageName, info.packageName) ==
         android.content.pm.PackageManager.SIGNATURE_MATCH) {
-        "Assinatura incompatível. Use os dois APKs da mesma compilação."
+        "Assinatura incompatível. Use APKs da mesma compilação."
     }
     check(File("/system/bin/linker64").canExecute()) { "Carregador Android ARM64 indisponível." }
+    return info
+}
+
+private fun Context.installedBox64(): Box64Package {
+    val info = companionInfo(Box64Package.ID, "Box64")
     val directory = checkNotNull(info.nativeLibraryDir) { "Diretório nativo ausente." }
     val properties = Properties()
     java.util.zip.ZipFile(info.sourceDir).use { apk ->

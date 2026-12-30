@@ -1,5 +1,7 @@
 # Fase 2.3 · Ambiente Unix para Wine
 
+> Histórico da v0.2.3. Para os ensaios com o Wine do Debian, veja [Wine Lab](wine.md).
+
 O teste mede se o Box64 0.4.4 compilado com a Bionic consegue resolver dependências de um ELF Linux x86-64 e carregar uma biblioteca x86-64 em tempo de execução. Essa operação é necessária para o carregador Unix do Wine. O resultado cobre os símbolos usados pelo teste. A compatibilidade do Wine completo continua em aberto.
 
 ## O que é executado

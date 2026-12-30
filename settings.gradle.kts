@@ -26,3 +26,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "EasyExe"
 include(":app", ":box64")
+if (providers.gradleProperty("wineLab").orNull == "true") include(":wine")

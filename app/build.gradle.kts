@@ -15,8 +15,8 @@ android {
         applicationId = "dev.easyexe"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.2.3"
+        versionCode = 5
+        versionName = "0.2.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     testOptions { unitTests.isIncludeAndroidResources = true }
@@ -123,5 +123,14 @@ providers.gradleProperty("box64Sysroot").orNull?.let { sysroot ->
         inputs.dir(sysroot)
         systemProperty("box64.apk", apk.absolutePath)
         systemProperty("box64.sysroot", file(sysroot).absolutePath)
+    }
+}
+
+if (providers.gradleProperty("wineLab").orNull == "true" && providers.gradleProperty("box64Sysroot").isPresent) {
+    tasks.withType<Test>().matching { it.name == "testDebugUnitTest" }.configureEach {
+        dependsOn(":wine:assembleDebug")
+        val apk = rootProject.file("wine/build/outputs/apk/debug/wine-debug.apk")
+        inputs.file(apk)
+        systemProperty("wine.apk", apk.absolutePath)
     }
 }

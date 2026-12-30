@@ -1,5 +1,7 @@
 # EasyExe v0.2.3 — diagnóstico do runtime
 
+> Este documento registra a base da v0.2.3. A [v0.2.4](wine.md) acrescenta um terceiro APK opcional, o diagnóstico fixo do carregador Wine e adaptações da libc no Box64.
+
 ## Escopo
 
 O APK principal executa um [ELF Linux ARM64 próprio](../app/src/main/native/probe.S). O módulo opcional **EasyExe Box64** acrescenta a tradução do [teste x86-64 estático](../experiments/box64/probe-x86_64.S) e do [teste Unix dinâmico](unix.md). Os dois diagnósticos originais usam apenas `write` e `exit`. O novo teste também requer resolução de símbolos e abertura de biblioteca. Assim é possível testar a criação de processos e a tradução de instruções sem instalar uma distribuição Linux.

@@ -33,7 +33,7 @@ internal class ProcessRunner(
             put("HOME", directory.absolutePath)
             put("TMPDIR", directory.absolutePath)
             put("LANG", "C")
-            require(variables.keys.all { it.startsWith("BOX64_") })
+            require(variables.keys.all { it.startsWith("BOX64_") || it in setOf("WINEPREFIX", "WINEDLLPATH", "WINELOADER") })
             putAll(variables)
         }
         ensureActive()

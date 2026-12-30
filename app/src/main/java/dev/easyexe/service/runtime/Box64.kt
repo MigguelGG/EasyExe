@@ -12,6 +12,7 @@ internal class Box64Package(directory: File, manifest: Properties) {
     private val unixHash = manifest.getProperty("unixSha256")
     private val sharedHash = manifest.getProperty("sharedSha256")
     val hasUnix = unixHash != null || sharedHash != null
+    val supportsWine = manifest.getProperty("wineLoader") == "1" && hasUnix
     private val version = manifest.getProperty("version")
     private val engineHash = manifest.getProperty("sha256")
     private val guestHash = manifest.getProperty("guestSha256")
@@ -39,6 +40,11 @@ internal class Box64Package(directory: File, manifest: Properties) {
     }
 
     fun command() = listOf(engine.absolutePath, guest.absolutePath)
+
+    fun wineCommand(test: WineVersion): List<String> {
+        check(supportsWine) { "Atualize o módulo Box64 para testar o carregador Wine." }
+        return listOf(engine.absolutePath, test.loader, "--version")
+    }
 
     fun unixCommand(): List<String> {
         check(hasUnix) { "Atualize o módulo Box64 para testar o ELF dinâmico." }

@@ -33,3 +33,8 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# Local signed release bundles
+/dist/
+*.p12
+*.pfx

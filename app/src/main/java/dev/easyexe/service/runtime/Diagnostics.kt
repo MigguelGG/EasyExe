@@ -3,7 +3,8 @@ package dev.easyexe.service.runtime
 import dev.easyexe.BuildConfig
 
 internal enum class TestMode(val label: String) {
-    ARM64("ARM64"), INTERPRETER("Interpretador"), DYNAREC("Dynarec"), UNIX("Unix dinâmico")
+    ARM64("ARM64"), INTERPRETER("Interpretador"), DYNAREC("Dynarec"), UNIX("Unix dinâmico"),
+    WINE("Wine Lab · versão")
 }
 
 /** The export schema cannot contain paths, log entries, process streams or exception messages. */
@@ -41,6 +42,7 @@ internal class Diagnostics {
         measurements.remove(TestMode.INTERPRETER)
         measurements.remove(TestMode.DYNAREC)
         measurements.remove(TestMode.UNIX)
+        measurements.remove(TestMode.WINE)
     }
 
     fun clear() {
@@ -54,6 +56,7 @@ internal class Diagnostics {
             "${info.model} · Android ${info.android} · ${abi(report)} · ${info.cpu}",
             "GPU ${info.gpu} · RAM ${info.ramMiB?.let { "$it MiB" } ?: "indisponível"} · " +
                 "Livre ${report.freeBytes / 1048576} MiB",
+            "Wine Lab ${report.wineLab.version ?: "indisponível"} · somente carregador",
             "Box64 ${report.box64.version ?: "indisponível"} · " +
                 if (report.prepared) "preparado" else "sem preparação",
         )

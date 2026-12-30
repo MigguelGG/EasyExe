@@ -34,6 +34,7 @@ internal class RuntimeManager(
     private val catalog: NativeCatalog,
     private val storage: RuntimeStorage,
     private val runner: ProcessRunner = ProcessRunner(),
+    private val discoverWine: () -> WinePackage = { error("Wine Lab ausente.") },
     private val discoverBox64: () -> Box64Package = { error("Módulo ausente.") },
 ) {
     private val mutex = Mutex()
@@ -48,18 +49,26 @@ internal class RuntimeManager(
         withContext(Dispatchers.IO) {
             var prepared = false
             var unixAvailable = false
+            var wineSupported = false
             val box64 = try {
                 val module = verifiedModule()
                 prepared = storage.contains(module.stamp)
                 if (!prepared || interpreted != module.stamp) interpreted = null
                 unixAvailable = module.hasUnix
+                wineSupported = module.supportsWine
                 ComponentStatus(Box64Package.VERSION)
             } catch (e: Exception) {
                 interpreted = null
                 ComponentStatus(issue = e.message ?: "Módulo indisponível.")
             }
+            val wine = try {
+                discoverWine().verify()
+                ComponentStatus(WinePackage.VERSION)
+            } catch (e: Exception) {
+                ComponentStatus(issue = e.message ?: "Wine Lab indisponível.")
+            }
             RuntimeReport(device, catalog.inspect() + (Component.BOX64 to box64),
-                storage.freeBytes(), storage.hasRemovableFiles(), prepared, interpreted != null, unixAvailable)
+                storage.freeBytes(), storage.hasRemovableFiles(), prepared, interpreted != null, unixAvailable, wine, wineSupported)
         }
     }
 
@@ -90,6 +99,18 @@ internal class RuntimeManager(
 
     suspend fun runBox64(dynarec: Boolean) = runGuest(Box64Probe(dynarec))
 
+    suspend fun runWineVersion() = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val module = verifiedModule()
+            check(storage.contains(module.stamp) && interpreted == module.stamp) {
+                "Prepare o Box64 e valide o interpretador nesta sessão."
+            }
+            discoverWine().inSession(storage.startSession()) { test ->
+                execute(test, module.wineCommand(test), test.root)
+            }
+        }
+    }
+
     suspend fun runUnix() = runGuest(UnixProbe)
 
     private suspend fun runGuest(backend: RuntimeBackend): ProbeResult = mutex.withLock {
@@ -106,8 +127,10 @@ internal class RuntimeManager(
         }
     }
 
-    private suspend fun execute(backend: RuntimeBackend, command: List<String>): ProbeResult {
-        val result = runner.run(command, storage.startSession(), backend.environment)
+    private suspend fun execute(
+        backend: RuntimeBackend, command: List<String>, directory: java.io.File = storage.startSession(),
+    ): ProbeResult {
+        val result = runner.run(command, directory, backend.environment)
         val passed = backend.accepts(result)
         val status = when {
             result.timedOut -> "Tempo limite excedido"

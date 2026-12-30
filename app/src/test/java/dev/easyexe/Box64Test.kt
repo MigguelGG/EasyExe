@@ -88,7 +88,7 @@ class Box64Test {
         val arm = Device(listOf("arm64-v8a"), true)
         val catalog = NativeCatalog(folder.newFolder("app"), arm) { emptyMap() }
         val storage = RuntimeStorage(File(folder.root, "components"), File(folder.root, "cache"))
-        return RuntimeManager(arm, catalog, storage, runner) { Box64Package(folder.root, props) }
+        return RuntimeManager(arm, catalog, storage, runner, { WinePackage(folder.root) }) { Box64Package(folder.root, props) }
     }
 
     @Test fun companionMustBePreparedAndAllBinariesIntactBeforeLaunch() = runBlocking {
@@ -129,6 +129,41 @@ class Box64Test {
         assertFalse(UnixProbe.accepts(success.copy(stdout = "")))
         assertFalse(UnixProbe.accepts(success.copy(stderr = dispatched.stderr)))
         assertFalse(UnixProbe.accepts(success.copy(timedOut = true)))
+    }
+
+    @Test fun wineLoaderUnderQemu() = runBlocking {
+        val path = System.getProperty("wine.apk")
+        assumeTrue("Informe -PwineLab=true e o laboratório Bionic", path != null)
+        val sysroot = requireNotNull(System.getProperty("box64.sysroot"))
+        val qemu = requireNotNull(System.getProperty("probe.qemu"))
+        val runtime = runtimeFromApk(ProcessRunner(15_000) { builder ->
+            val prefix = listOf(qemu, "-L", sysroot, "-E", "LD_LIBRARY_PATH=$sysroot/system/lib64")
+            builder.command(prefix + builder.command()).start()
+        })
+        assertFalse(runtime.inspect().wineLab.verified)
+        ZipFile(path).use { apk ->
+            for (key in listOf("loader", "ntdll", "unwind", "lzma")) {
+                val file = folder.root.resolve("libwine_$key.so")
+                apk.getInputStream(apk.getEntry("lib/arm64-v8a/${file.name}")).use { input ->
+                    file.outputStream().use { input.copyTo(it) }
+                }
+                assertTrue(file.setExecutable(true))
+            }
+        }
+        val report = runtime.inspect()
+        assertTrue(report.toString(), report.wineLab.verified && report.wineSupported)
+        assertTrue("Wine" in report.missingForWindows)
+        runtime.prepareBox64()
+        expectRefusal { runtime.runWineVersion() }
+        assertTrue(runtime.runBox64(false).passed)
+        val result = runtime.runWineVersion()
+        println("QEMU Wine: ${result.process}")
+        assertTrue(result.toString(), result.passed)
+        assertEquals("wine-10.0 (Debian 10.0~repack-6)\n", result.process.stdout)
+        assertFalse(folder.root.resolve("cache").list().orEmpty().any { it.startsWith("wine-") })
+        folder.root.resolve("libwine_ntdll.so").appendBytes(byteArrayOf(1))
+        assertFalse(runtime.inspect().wineLab.verified)
+        expectRefusal { runtime.runWineVersion() }
     }
 
     @Test fun realCompanionUnderQemu() = runBlocking {

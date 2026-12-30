@@ -12,6 +12,7 @@ import dev.easyexe.data.Profile
 import dev.easyexe.data.Target
 import dev.easyexe.data.TargetRepository
 import dev.easyexe.service.MockRunner
+import dev.easyexe.service.Releases
 import dev.easyexe.service.runtime.Diagnostics
 import dev.easyexe.service.runtime.Hardware
 import dev.easyexe.service.runtime.Measurement
@@ -48,6 +49,9 @@ data class UiState(
     val interpreter: String = "sem teste",
     val dynarec: String = "sem teste",
     val unix: String = "sem teste",
+    val wine: String = "sem teste",
+    val updateMessage: String? = null,
+    val releasePage: String? = null,
     val canExport: Boolean = false,
     val interpreterPassed: Boolean = false,
 ) {
@@ -103,6 +107,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             interpreterPassed = diagnostics.interpreterPassed,
             dynarec = states.getValue(TestMode.DYNAREC),
             unix = states.getValue(TestMode.UNIX),
+            wine = states.getValue(TestMode.WINE),
         )
     }
 
@@ -133,6 +138,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun checkUpdates() = perform {
+        current = current.copy(updateMessage = "Consultando o GitHub…", releasePage = null)
+        val update = withContext(Dispatchers.IO) { Releases.check(BuildConfig.VERSION_NAME) }
+        current = current.copy(updateMessage = update.message, releasePage = update.page)
+    }
+
+    fun runWine() = runDiagnostic(TestMode.WINE)
     fun runUnix() = runDiagnostic(TestMode.UNIX)
     fun runProbe() = runDiagnostic(TestMode.ARM64)
     fun runBox64(dynarec: Boolean) =
@@ -145,6 +157,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         try {
             logDevice()
             val result = when (mode) {
+                TestMode.WINE -> runtime.runWineVersion()
                 TestMode.ARM64 -> runtime.runProbe()
                 TestMode.UNIX -> runtime.runUnix()
                 else -> runtime.runBox64(dynarec = mode == TestMode.DYNAREC)

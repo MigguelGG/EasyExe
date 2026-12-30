@@ -1,0 +1,2 @@
+# Preserve whitespace of upstream context lines when applying with --fuzz=0.
+*.patch text eol=lf whitespace=-blank-at-eol

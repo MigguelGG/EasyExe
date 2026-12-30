@@ -8,6 +8,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import dev.easyexe.service.runtime.Box64Package
+import dev.easyexe.service.runtime.WinePackage
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.net.toUri
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -102,6 +105,25 @@ internal fun Settings(state: UiState, model: MainViewModel) {
         HorizontalDivider(color = Line)
         Field("WINDOWS", "Execução simulada · EasyExe v${BuildConfig.VERSION_NAME}")
         RuntimePanel(state, model)
+        HorizontalDivider(color = Line)
+        Text("ATUALIZAÇÕES · GITHUB", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        val context = LocalContext.current
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Action("VERIFICAR ATUALIZAÇÕES", enabled = !state.busy, onClick = model::checkUpdates)
+            state.releasePage?.let { page ->
+                Action("ABRIR RELEASE", primary = true) {
+                    try {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, page.toUri()))
+                    } catch (_: ActivityNotFoundException) {
+                        model.report("Nenhum navegador disponível.", error = true)
+                    }
+                }
+            }
+        }
+        Text(state.updateMessage ?: "Consulta manual. O Android pede confirmação para instalar.",
+            color = Muted, fontSize = 12.sp)
+        if (BuildConfig.DEBUG) Text("APK de teste · a assinatura pública pode ser diferente.",
+            color = Muted, fontSize = 12.sp)
     }
 }
 
@@ -210,7 +232,7 @@ private fun RuntimePanel(state: UiState, model: MainViewModel) {
     if (confirmCleanup) AlertDialog(
         onDismissRequest = { confirmCleanup = false },
         title = { Text("Limpar dados do runtime?") },
-        text = { Text("Remove a preparação e o cache. O APK Box64, seus executáveis, prefixos e Workspace serão preservados.") },
+        text = { Text("Remove a preparação e o cache. Os APKs opcionais, seus executáveis, prefixos e Workspace serão preservados.") },
         confirmButton = {
             TextButton(onClick = {
                 confirmCleanup = false
@@ -227,6 +249,13 @@ private fun Box64Panel(state: UiState, model: MainViewModel) {
     val settings = rememberLauncherForActivityResult(StartActivityForResult()) { model.recheckModule() }
     val save = rememberLauncherForActivityResult(CreateDocument("text/plain")) { uri ->
         uri?.let(model::exportReport)
+    }
+    fun manage(id: String) {
+        try {
+            settings.launch(Intent(ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", id, null)))
+        } catch (_: ActivityNotFoundException) {
+            model.report("Abra os detalhes do módulo nas configurações do Android.", error = true)
+        }
     }
     val box = runtime.box64
     Text("BOX64 / LINUX x86-64 · EXPERIMENTAL", fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -250,17 +279,28 @@ private fun Box64Panel(state: UiState, model: MainViewModel) {
                 Action("TESTAR DYNAREC", enabled = ready) { model.runBox64(true) }
                 Action("TESTAR UNIX", enabled = ready && runtime.unixAvailable, onClick = model::runUnix)
             }
-            Action("GERENCIAR MÓDULO", enabled = !state.busy) {
-                try {
-                    settings.launch(Intent(ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.fromParts("package", Box64Package.ID, null)))
-                } catch (_: ActivityNotFoundException) {
-                    model.report("Abra EasyExe Box64 nas configurações do Android.", error = true)
-                }
-            }
+            Action("GERENCIAR MÓDULO", enabled = !state.busy) { manage(Box64Package.ID) }
         }
         Text("Teste x86-64 primeiro. Saídas esperadas de 37 no teste estático e 38 no Unix dinâmico.",
             color = Muted, fontSize = 12.sp)
+    }
+    if (box.verified) {
+        HorizontalDivider(color = Line)
+        Text("WINE LAB · CARREGADOR x64", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        val wine = runtime.wineLab
+        Text(when {
+            !runtime.wineSupported -> "Atualize o módulo Box64 para testar o Wine."
+            !wine.verified -> wine.issue ?: "Módulo opcional ausente."
+            else -> "Debian ${wine.version} · teste de versão · ${state.wine}"
+        }, color = Muted, fontSize = 12.sp)
+        if (wine.verified) {
+            Text("Somente --version. Sem prefixo Windows funcional.", color = Muted, fontSize = 12.sp)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Action("TESTAR WINE", enabled = !state.busy && runtime.wineSupported &&
+                    state.interpreterPassed && runtime.interpreterApproved, onClick = model::runWine)
+                Action("GERENCIAR WINE", enabled = !state.busy) { manage(WinePackage.ID) }
+            }
+        }
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Action("VERIFICAR", enabled = !state.busy, onClick = model::checkRuntime)

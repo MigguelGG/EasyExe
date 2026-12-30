@@ -3,6 +3,7 @@ name: EasyExe Debug
 on:
   push:
     branches: [main]
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -36,18 +37,20 @@ jobs:
 
       - name: Compilar APK Debug, executar testes unitários e Lint
         run: |
-          ./gradlew --no-daemon --stacktrace --continue --max-workers=2 clean \
+          ./gradlew --no-daemon --stacktrace --continue --max-workers=2 -PwineLab=true clean \
             -PprobeQemu="$(command -v qemu-aarch64)" -Pbox64Sysroot="$RUNNER_TEMP/bionic" \
             :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest \
-            :box64:assembleDebug :box64:lintDebug
+            :box64:assembleDebug :box64:lintDebug :wine:assembleDebug :wine:lintDebug
 
       - name: Conferir assinatura, conteúdo e resultados emulados
         run: |
-          bash experiments/box64/verify-apks.sh
+          bash experiments/box64/verify-apks.sh app/build/outputs/apk/debug/app-debug.apk \
+            box64/build/outputs/apk/debug/box64-debug.apk wine/build/outputs/apk/debug/wine-debug.apk
           tests=app/build/test-results/testDebugUnitTest/TEST-dev.easyexe
           grep -F 'QEMU AArch64:' "$tests.RuntimeTest.xml"
           grep -F 'QEMU Box64: dynarec=false' "$tests.Box64Test.xml"
           grep -F 'QEMU Box64: dynarec=true' "$tests.Box64Test.xml"
+          grep -F 'QEMU Wine:' "$tests.Box64Test.xml"
           grep -F 'QEMU Unix:' "$tests.Box64Test.xml"
           grep -F 'QEMU Unix missing DSO:' "$tests.Box64Test.xml"
 
@@ -64,3 +67,63 @@ jobs:
           name: EasyExe-Box64
           path: box64/build/outputs/apk/debug/box64-debug.apk
           if-no-files-found: error
+
+      - name: Disponibilizar Wine Lab com os fontes correspondentes
+        uses: actions/upload-artifact@v6
+        with:
+          name: EasyExe-Wine-Lab
+          path: |
+            wine/build/outputs/apk/debug/wine-debug.apk
+            wine/build/source/
+          if-no-files-found: error
+
+      - name: Compilar variantes públicas sem credenciais
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        run: |
+          ./gradlew --no-daemon --max-workers=2 -PwineLab=true \
+            :app:assembleRelease :box64:assembleRelease :wine:assembleRelease
+
+      - name: Separar APKs sem assinatura para a etapa protegida
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        uses: actions/upload-artifact@v6
+        with:
+          name: unsigned-internal
+          retention-days: 1
+          path: |
+            */build/outputs/apk/release/*-release-unsigned.apk
+            wine/build/source/
+          if-no-files-found: error
+
+  draft:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: debug
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"'
+      - uses: actions/download-artifact@v7
+        with:
+          name: unsigned-internal
+      - name: Assinar, verificar e gerar somas
+        env:
+          SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
+          SIGNING_ALIAS: ${{ secrets.SIGNING_ALIAS }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: bash scripts/sign-release.sh
+      - name: Criar somente um rascunho
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes \
+            --title "EasyExe $GITHUB_REF_NAME" dist/*.apk dist/Wine-source.tar dist/SHA256SUMS

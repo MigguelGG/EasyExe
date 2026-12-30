@@ -1,74 +1,70 @@
-# EasyExe v0.2.3 · Fase 2.3
+# EasyExe 0.2.4
 
-O EasyExe organiza executáveis Windows no Android em modo paisagem. O APK principal inclui o diagnóstico ARM64. O módulo experimental Box64 traduz dois testes Linux x86-64 do pacote assinado, um estático e outro dinâmico. **A execução de .exe e .msi continua simulada.** O 7-Zip para Windows ainda depende da futura integração do Wine.
+O EasyExe é um utilitário Android em modo paisagem para organizar executáveis Windows e testar uma infraestrutura de execução ARM64. **A abertura de arquivos .exe e .msi continua simulada.** O 7-Zip Windows x64 é o primeiro alvo. Ainda falta inicializar um prefixo Wine e exibir janelas.
 
-## Baixar e instalar
+## O que funciona
 
-1. Entre no GitHub com acesso ao repositório. Em [Actions → EasyExe Debug](https://github.com/MigguelGG/EasyExe/actions/workflows/easyexe.yml), escolha uma execução bem-sucedida da branch `main`.
-2. Em **Artifacts**, baixe **EasyExe** e extraia `app-debug.apk`. Para testar x86-64, baixe também **EasyExe-Box64** e extraia `box64-debug.apk` **da mesma execução**.
-3. Instale o app principal (Android 8 ou superior) e, se desejar, o módulo (Android 10 ou superior, ARM64). O módulo aparece nos aplicativos das configurações do Android, sem ícone adicional no launcher. Execute os testes pelo EasyExe.
+| Recurso | Estado |
+| --- | --- |
+| Biblioteca e perfis | Importação via seletor Android, cópia privada por item, persistência em JSON, atalhos da Home e exclusão com confirmação. |
+| EXECUTAR | Registra a simulação em LOGS. Os perfis SAFE, OPTIMIZED e DEVEASY são metadados nesta versão. |
+| DevEasy | Cria o Workspace privado e mostra um catálogo estático. Sem downloads ou ambiente Linux de desenvolvimento. |
+| Diagnósticos | ELF ARM64, Box64 x86-64 estático com interpretador ou Dynarec e ELF dinâmico com biblioteca compartilhada. |
+| Wine Lab | O carregador x64 do Wine 10.0 respondeu a `--version` no laboratório ARM64 emulado. Falhou a criação do prefixo. Falta testar esta versão no Android físico. |
+| Atualizações | Consulta manual de Releases estáveis do GitHub. Sem atualização em segundo plano. |
 
-A chave de depuração pode mudar entre execuções do GitHub Actions. Uma assinatura diferente pode impedir a atualização ou o reconhecimento do módulo. Preserve os seus arquivos antes de considerar uma reinstalação. Desinstalar o **EasyExe principal** apaga a biblioteca, os prefixos e o Workspace privados.
+Veja [resultados e limitações do Wine](docs/wine.md), [arquitetura do runtime](docs/runtime.md) e [teste Unix](docs/unix.md).
 
-## Testar no aparelho
+## Requisitos e instalação
 
-1. Abra **CONFIG** e toque em **VERIFICAR**. Confira a ABI, o espaço livre e a situação dos componentes. Nenhuma importação é necessária. O aplicativo não exige root, QEMU, distribuição Linux ou driver gráfico específico.
-2. **TESTAR ARM64** deve produzir `easyexe-probe/1 arm64-v8a` em stdout, `easyexe-probe: stderr ok` em stderr e `exit=42`. A segunda mensagem é intencional.
-3. Em **BOX64 / LINUX x86-64**, toque em **PREPARAR BOX64**. A preparação verifica o módulo e registra seus hashes, sem copiar os binários.
-4. Toque em **TESTAR x86-64**. Procure em **LOGS** a linha `easyexe-x86_64/1`, o marcador `EasyExe: interpreter`, `exit=37` e `timeout=false`. O teste começa com o Dynarec desativado.
-5. Após a aprovação do interpretador, toque em **TESTAR UNIX**. O teste dinâmico usa o interpretador e abre uma biblioteca x86-64 do módulo. Confira `easyexe-unix/1`, `exit=38` e `timeout=false`. Uma versão anterior do módulo pode oferecer só os testes estáticos. Consulte o [relatório da Fase 2.3](docs/unix.md).
-6. Se o interpretador passar nesta sessão, **TESTAR DYNAREC** inicia um processo separado. Exige a mesma saída e o marcador `EasyExe: dispatch arm64`. Retorno ao interpretador, execução ambígua ou prazo excedido reprovam o teste. **ENCERRAR** cancela o processo.
-7. **EXPORTAR RELATÓRIO** grava até 4 KiB no documento escolhido. Inclui versão, modelo, Android, ABI, plataforma ou SoC, renderizador OpenGL ES, RAM, espaço livre e o último estado de cada teste com tempo, timeout e código de saída quando disponíveis. Omite identificadores, caminhos, arquivos, eventos da biblioteca e texto bruto dos processos. **LIMPAR** em LOGS apaga os resultados da sessão.
+- O app principal requer Android 8 (API 26) ou superior. O diagnóstico ARM64 exige sistema e processo ARM64 de 64 bits.
+- Os módulos opcionais requerem Android 10 (API 29) ou superior em ARM64. Wine Lab requer também a revisão 3 do módulo Box64 ou uma revisão compatível. Não há requisito de root, QEMU no aparelho ou GPU específica.
+- Reserve cerca de 40 MiB para o Box64, extração e diagnóstico, além do app, do Wine Lab opcional e do espaço para cada arquivo importado. O sistema pode exigir mais espaço. O app pede ao menos 8 MiB livres para rodar os testes.
 
-O instalador Android verifica o armazenamento dos APKs. Na compilação Debug local, o APK principal ocupou 9,37 MiB e o módulo 5,54 MiB. Os quatro arquivos nativos do módulo somam cerca de 21,46 MiB após a extração. Reserve cerca de 40 MiB para o módulo e o teste, além do app principal. A preparação grava menos de 200 bytes de conteúdo e exige margem livre de 8 MiB. **LIMPAR DADOS OPCIONAIS** remove preparação e cache. **GERENCIAR MÓDULO** abre os detalhes do Android para desinstalar somente EasyExe Box64.
+**Versões públicas.** Quando disponíveis, use somente as [Releases oficiais](https://github.com/MigguelGG/EasyExe/releases). Baixe `EasyExe.apk` e, se desejar, `EasyExe-Box64.apk` e `EasyExe-Wine-Lab.apk` da mesma versão. Confira os arquivos em `SHA256SUMS`. Abra os APKs no Android, revise a origem e confirme a instalação de cada um. Os complementos aparecem nas configurações de aplicativos, sem ícone no launcher. O arquivo de fontes do Wine é para consulta e redistribuição. Ele não precisa ir para o telefone.
 
-**Teste Unix pendente em aparelho.** A v0.2.2 passou nos testes ARM64 e x86-64 estáticos do Redmi Note 8 Pro. No Redmi Note 8 Pro com Android 10, no S21 FE e no tablet Samsung, confira a variante real no relatório. Repita o teste do interpretador e execute o novo teste Unix. Registre qualquer falha do instalador, carregador ou mapeamento de memória. Confirme que o diagnóstico ARM64 continua disponível após remover o módulo. Consulte [arquitetura, restrições e licenças](docs/runtime.md).
+**APKs de teste.** Com acesso ao repositório, abra [Actions → EasyExe Debug](https://github.com/MigguelGG/EasyExe/actions/workflows/easyexe.yml) e escolha uma execução bem-sucedida da `main`. Em **Artifacts**, baixe **EasyExe** e os opcionais **EasyExe-Box64** e **EasyExe-Wine-Lab** da mesma execução. Extraia `app-debug.apk`, `box64-debug.apk` e `wine-debug.apk`. O último artefato também contém o código-fonte correspondente do Wine. Não instale artefatos internos sem assinatura.
+
+**Antes de atualizar**, confira a assinatura. O Android exige a mesma identidade de assinatura para atualizar cada pacote. O EasyExe exige que os módulos tenham a assinatura do app. A chave Debug do Actions pode mudar a cada execução. A troca entre Debug e Release também pode exigir reinstalação. **Desinstalar o app principal apaga a biblioteca, os prefixos e o Workspace privados.** Preserve os originais e os dados importantes antes de decidir reinstalar. Não há migração automática.
+
+Em **CONFIG → VERIFICAR ATUALIZAÇÕES**, o app consulta a API pública do GitHub por HTTPS, sem token, e compara a última tag estável `vX.Y.Z` com a versão instalada. Não envia arquivos ou diagnósticos. O GitHub recebe a conexão de rede. Uma versão mais nova habilita **ABRIR RELEASE** no navegador. O usuário escolhe o download e o Android confirma a instalação. Repositório privado ou sem lançamentos públicos pode retornar 404. Falhas de rede e limites de acesso aparecem na tela.
+
+## Uso e diagnóstico no aparelho
+
+1. Em **INSTALAR**, escolha um .exe ou .msi não vazio. O app valida a extensão e copia o arquivo para `filesDir/prefixes/<UUID>`. O índice fica em `filesDir/library.json`. A pasta por item ainda não contém um Windows inicializado.
+2. Em **INSTALADOS**, selecione um item, ajuste perfil e arquitetura e confirme o atalho no launcher, se suportado. Ele abre o item pelo identificador. **DELETAR** remove a cópia e desativa o atalho. O original permanece intacto.
+3. Em **CONFIG**, use **VERIFICAR** para conferir ABI, espaço e componentes. **TESTAR ARM64** deve retornar 42, com uma mensagem intencional em stderr.
+4. Instale o módulo Box64 e toque em **PREPARAR BOX64** e **TESTAR x86-64**. O teste interpretado exige `easyexe-x86_64/1` e saída 37. Após aprovação na sessão, **TESTAR UNIX** exige `easyexe-unix/1` e saída 38. **TESTAR DYNAREC** valida separadamente a execução de código recompilado, com saída 37.
+5. Com o Wine Lab instalado e o interpretador aprovado, use **TESTAR WINE**. Procure em **LOGS** a versão exata, o marcador do interpretador, saída 0 e ausência de timeout. Esse resultado confirma somente o carregador. Nenhum teste requer importar um .exe.
+6. **ENCERRAR** cancela o processo de diagnóstico. **EXPORTAR RELATÓRIO** grava até 4 KiB com hardware, versões, tempo, timeout e resultados, sem caminhos, identificadores pessoais ou texto bruto dos processos. LOGS guarda até 500 eventos em memória. **LIMPAR** apaga o histórico e as medições da sessão.
+7. **GERENCIAR WINE** e **GERENCIAR MÓDULO** abrem a página do Android para remover o respectivo APK. **LIMPAR DADOS OPCIONAIS** remove preparação e cache, preservando os APKs, os itens e o Workspace.
 
 ## Compilar e verificar
 
-Use o Gradle Wrapper com JDK 17, Android SDK 35, Build Tools 35.0.0 e NDK r28c (28.2.13676358). Configure `ANDROID_HOME` ou `sdk.dir` em `local.properties`. Para compilar somente o aplicativo, use `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`. No Windows use `gradlew.bat`. Os testes de interface usam Robolectric com API 35.
+Use o Gradle Wrapper, JDK 17, SDK Android 35, Build Tools 35.0.0 e NDK r28c (28.2.13676358). Configure `ANDROID_HOME` ou `sdk.dir` em `local.properties`. Para compilar apenas o app e rodar os testes locais sem laboratório, use `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`. No Windows use `gradlew.bat`. Os ensaios opcionais são ignorados sem seus parâmetros.
 
-Para compilar o módulo use Linux x86-64 com glibc 2.34 ou superior em `/lib/x86_64-linux-gnu/libc.so.6`, Bash, Python 3, CMake, Ninja, curl, patch, tar e sha256sum. A tarefa `:box64:assembleDebug` obtém o fonte por commit e confere seu hash. Para usar uma cópia local, defina `BOX64_ARCHIVE` com o caminho absoluto do mesmo tar.gz. O laboratório precisa ainda de qemu-user, e2fsprogs e unzip.
+Para todos os módulos, use Linux x86-64 Debian/Ubuntu com glibc 2.34+ em `/lib/x86_64-linux-gnu/libc.so.6`, Bash, Python 3, CMake, Ninja, curl, patch, tar, xz, dpkg-deb, sha256sum, unzip, qemu-user e e2fsprogs. O laboratório usa a Bionic do AOSP Android 14. O Gradle baixa o fonte fixado do Box64. A opção `-PwineLab=true` habilita o módulo experimental e seus arquivos Debian. Os scripts verificam SHA-256. Para reutilizar downloads, defina `BOX64_ARCHIVE` e `WINE_DEBS` com caminhos absolutos conforme [a receita](wine/prepare.sh).
 
 ```bash
 export PATH="/usr/sbin:$PATH"
 lab="$(mktemp -d)"
 bash experiments/box64/prepare-bionic.sh "$lab/bionic"
-./gradlew clean --max-workers=2 -PprobeQemu="$(command -v qemu-aarch64)" \
-  -Pbox64Sysroot="$lab/bionic" :app:assembleDebug :app:testDebugUnitTest \
-  :app:lintDebug :app:assembleDebugAndroidTest :box64:assembleDebug :box64:lintDebug
-bash experiments/box64/verify-apks.sh
+./gradlew clean --max-workers=2 -PwineLab=true \
+  -PprobeQemu="$(command -v qemu-aarch64)" -Pbox64Sysroot="$lab/bionic" \
+  :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest \
+  :box64:assembleDebug :box64:lintDebug :wine:assembleDebug :wine:lintDebug
+bash experiments/box64/verify-apks.sh app/build/outputs/apk/debug/app-debug.apk \
+  box64/build/outputs/apk/debug/box64-debug.apk wine/build/outputs/apk/debug/wine-debug.apk
 ```
 
-Cada push na `main` ou **Run workflow** inicia a compilação. O [workflow](.github/workflows/easyexe.yml) verifica as assinaturas e o conteúdo antes de publicar. A suíte extrai os ELF dos APKs e usa QEMU em modo usuário no Linux com [Bionic do AOSP](experiments/box64/README.md). Sem os parâmetros de laboratório, os ensaios opcionais são ignorados. O APK de instrumentação é compilado no CI.
+O [workflow](.github/workflows/easyexe.yml) roda após push na `main`, manualmente ou em tags `v*`. Apenas um push de tag pode gerar **rascunho** de Release. A assinatura persistente e a revisão manual estão descritas no [guia de lançamento](docs/releases.md).
 
-Em um Android ARM64 conectado via ADB, o teste padrão é `./gradlew :app:connectedDebugAndroidTest`. Para incluir o módulo e o teste opcional de Dynarec em um aparelho de desenvolvimento, use o mesmo par de APKs locais.
+Em aparelho de desenvolvimento sem dados importantes, `./gradlew :app:connectedDebugAndroidTest` roda a instrumentação ARM64. Com `:box64:installDebug` da mesma compilação, acrescente um argumento por vez, como `-Pandroid.testInstrumentationRunnerArguments.unix=true`, `box64=true` ou `box64Dynarec=true` com o mesmo prefixo. A instrumentação pode remover o app ao final. Teste o Wine manualmente.
 
-```bash
-./gradlew :box64:installDebug
-./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.box64=true
-./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.box64Dynarec=true
-./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.unix=true
-```
+## Contribuição
 
-Use um aparelho ou perfil de teste sem dados importantes. A instrumentação do Gradle pode remover o aplicativo ao terminar.
+Abra uma issue com a versão, modelo, Android, ABI, etapas, resultado esperado e observado. Revise o relatório antes de anexá-lo. Evite dados pessoais e binários de terceiros. Envie uma alteração por pull request com testes reproduzíveis e indique o ambiente usado. Preserve a separação entre Compose/MVVM, repositório local e serviços do runtime. Mudanças em componentes externos devem documentar versão, origem, integridade, licença e custo de armazenamento.
 
-## Fluxo
+## Licenças
 
-1. Em **CONFIG**, defina SAFE ou OPTIMIZED para as próximas importações.
-2. Em **INSTALAR**, escolha um arquivo pelo seletor de documentos do Android. O app confere a extensão e rejeita arquivos vazios. O conteúdo do binário e a arquitetura não são analisados.
-3. Em **INSTALADOS**, selecione um item. **CONFIG/PERFIL** ajusta o perfil e a arquitetura (Auto, x86 ou x64). **EXECUTAR** registra a simulação. Toque no log inferior para abrir **LOGS**.
-4. Toque em **ATALHO NA HOME** e confirme no launcher, se solicitado. O atalho abre o EasyExe no item indicado por `target_id`. A fixação exige um launcher compatível. **DELETAR** pede confirmação, exclui a cópia e o prefixo e desativa o atalho.
-5. **DEVEASY** mostra a pasta de trabalho e um catálogo estático. As etiquetas de download são informativas.
-
-## Estrutura e armazenamento
-
-- `MainActivity` recebe intents e o resultado de `OpenDocument`. Em `ui`, o `MainViewModel` expõe o estado via StateFlow e coordena as cinco abas Compose Material 3.
-- `data/TargetRepository` salva o índice e o perfil padrão em `filesDir/library.json` por substituição atômica. A cópia fica em `filesDir/prefixes/<UUID>/target.exe` ou `target.msi`. O nome original é metadado. Arquivos homônimos têm prefixos independentes.
-- O app precisa de espaço livre para uma cópia de cada importação. A origem do documento permanece intacta. Desinstalar o app apaga os dados privados, inclusive `filesDir/Workspace`.
-- `service/MockRunner` emite eventos. O diagnóstico em `service/runtime` registra as saídas reais do ELF e o resultado da validação. O histórico contém até 500 eventos em memória, e o último estado de cada item persiste no índice.
-- `util` concentra a leitura de metadados pelo SAF e a integração com `ShortcutManagerCompat`.
-
-## Verificação em aparelho
-
-Importe um arquivo de cada extensão. Reabra o app após encerrá-lo, confirme os perfis, fixe os dois atalhos e verifique a seleção ao abrir cada um com o app fechado e já aberto. Remova um dos itens e confira o outro e os arquivos de origem. Esse teste cobre o comportamento específico do provedor de documentos e do launcher do aparelho.
+O código próprio usa [MIT](LICENSE). A fonte [DejaVu Sans Mono](licenses/DejaVu-font.txt) e as dependências mantêm suas licenças. Kotlin, AndroidX e Compose usam Apache-2.0. O módulo Box64 0.4.4 inclui [avisos MIT e de terceiros](box64/src/main/assets/BOX64-NOTICES.txt). Wine 10.0 usa LGPL-2.1 ou posterior, libunwind usa Expat e liblzma usa 0BSD. Distribua os fontes correspondentes junto do Wine Lab. Consulte [dependências e avisos](docs/wine.md). Nenhum programa Windows do usuário é distribuído.
