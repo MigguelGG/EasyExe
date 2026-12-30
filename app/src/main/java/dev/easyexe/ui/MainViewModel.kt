@@ -47,6 +47,7 @@ data class UiState(
     val diagnostic: String? = null,
     val interpreter: String = "sem teste",
     val dynarec: String = "sem teste",
+    val unix: String = "sem teste",
     val canExport: Boolean = false,
     val interpreterPassed: Boolean = false,
 ) {
@@ -101,6 +102,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             interpreter = states.getValue(TestMode.INTERPRETER),
             interpreterPassed = diagnostics.interpreterPassed,
             dynarec = states.getValue(TestMode.DYNAREC),
+            unix = states.getValue(TestMode.UNIX),
         )
     }
 
@@ -116,7 +118,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         logDevice()
         val snapshot = checkNotNull(current.runtime)
         record(Event("[Box64] ${snapshot.box64.issue ?: "Arquivos verificados"}"))
-        record(Event("[Box64] Interpretador · ${current.interpreter} / Dynarec · ${current.dynarec}"))
+        record(Event("[Box64] Interpretador · ${current.interpreter} / Dynarec · ${current.dynarec} / Unix · ${current.unix}"))
     }
 
     fun prepareBox64() = perform {
@@ -131,6 +133,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun runUnix() = runDiagnostic(TestMode.UNIX)
     fun runProbe() = runDiagnostic(TestMode.ARM64)
     fun runBox64(dynarec: Boolean) =
         runDiagnostic(if (dynarec) TestMode.DYNAREC else TestMode.INTERPRETER)
@@ -143,6 +146,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             logDevice()
             val result = when (mode) {
                 TestMode.ARM64 -> runtime.runProbe()
+                TestMode.UNIX -> runtime.runUnix()
                 else -> runtime.runBox64(dynarec = mode == TestMode.DYNAREC)
             }
             diagnostics.record(mode, Measurement(result))

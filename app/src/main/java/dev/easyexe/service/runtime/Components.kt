@@ -29,6 +29,7 @@ data class RuntimeReport(
     val removable: Boolean,
     val prepared: Boolean = false,
     val interpreterApproved: Boolean = false,
+    val unixAvailable: Boolean = false,
 ) {
     val box64 get() = components.getValue(Component.BOX64)
     val probe get() = components.getValue(Component.PROBE)
@@ -78,11 +79,15 @@ internal class NativeCatalog(
 }
 
 // ELF64 little endian. Executable x86-64 guest or position-independent ARM64 host.
-internal fun File.matchesElf(guest: Boolean = false): Boolean {
+internal enum class ElfKind(val type: Byte, val machine: Byte) {
+    HOST(3, 0xb7.toByte()), STATIC_X64(2, 62), DYNAMIC_X64(3, 62)
+}
+
+internal fun File.matchesElf(kind: ElfKind = ElfKind.HOST): Boolean {
     if (length() < 64) return false
     val header = ByteArray(20)
     DataInputStream(inputStream()).use { it.readFully(header) }
-    val type = if (guest) byteArrayOf(2, 0, 62, 0) else byteArrayOf(3, 0, 0xb7.toByte(), 0)
+    val type = byteArrayOf(kind.type, 0, kind.machine, 0)
     return header.copyOfRange(0, 7).contentEquals(byteArrayOf(127, 69, 76, 70, 2, 1, 1)) &&
         header.copyOfRange(16, 20).contentEquals(type)
 }

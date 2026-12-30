@@ -25,10 +25,22 @@ guest="$dest/libeasyexe_x64.so"
 "$llvm/llvm-strip" --strip-all -o "$engine" build/box64
 "$llvm/clang" --target=x86_64-linux-gnu -fuse-ld=lld -nostdlib -static \
     -Wl,--build-id=none,-s,-z,noexecstack,-z,max-page-size=16384 "$guest_src" -o "$guest"
+# Link against the host's x86-64 glibc ABI only. No host libraries are copied.
+unix="$dest/libeasyexe_unix.so"
+shared="$dest/libeasyexe_shared.so"
+cc=("$llvm/clang" --target=x86_64-linux-gnu -fuse-ld=lld -nostdlib
+    -Wl,--build-id=none,-s,-z,noexecstack,-z,max-page-size=16384,-z,now,-z,defs)
+"${cc[@]}" -fPIC -shared -Os -Wl,-soname,libeasyexe_shared.so "$8" "$9" -o "$shared"
+"${cc[@]}" -pie -Wl,--dynamic-linker=/lib64/ld-linux-x86-64.so.2 "$7" "$9" -o "$unix"
+for elf in "$unix" "$shared"; do
+    test "$("$llvm/llvm-readelf" -d "$elf" | sed -n 's/.*NEEDED.*\[\(.*\)\]/\1/p')" = "libc.so.6"
+done
 # Fail the build if the Android ABI acquires another runtime dependency.
 test "$("$llvm/llvm-readelf" -d "$engine" | sed -n 's/.*NEEDED.*\[\(.*\)\]/\1/p' | LC_ALL=C sort | xargs)" = "libc.so libdl.so libm.so"
 cat > "$assets/box64.properties" <<MANIFEST
 version=0.4.4
 sha256=$(sha256sum "$engine" | cut -d' ' -f1)
 guestSha256=$(sha256sum "$guest" | cut -d' ' -f1)
+unixSha256=$(sha256sum "$unix" | cut -d' ' -f1)
+sharedSha256=$(sha256sum "$shared" | cut -d' ' -f1)
 MANIFEST

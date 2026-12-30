@@ -239,15 +239,16 @@ private fun Box64Panel(state: UiState, model: MainViewModel) {
             color = Muted, fontSize = 12.sp)
     }
     if (box.verified) {
-        Text("Interpretador · ${state.interpreter}\nDynarec · ${state.dynarec}", fontSize = 12.sp)
+        val unix = if (runtime.unixAvailable) state.unix else "atualize o módulo"
+        Text("Interpretador · ${state.interpreter}\nDynarec · ${state.dynarec}\nUnix dinâmico · $unix", fontSize = 12.sp)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!runtime.prepared) {
                 Action("PREPARAR BOX64", primary = true, enabled = !state.busy, onClick = model::prepareBox64)
             } else {
                 Action("TESTAR x86-64", primary = true, enabled = !state.busy) { model.runBox64(false) }
-                Action("TESTAR DYNAREC", enabled = !state.busy && state.interpreterPassed && runtime.interpreterApproved) {
-                    model.runBox64(true)
-                }
+                val ready = !state.busy && state.interpreterPassed && runtime.interpreterApproved
+                Action("TESTAR DYNAREC", enabled = ready) { model.runBox64(true) }
+                Action("TESTAR UNIX", enabled = ready && runtime.unixAvailable, onClick = model::runUnix)
             }
             Action("GERENCIAR MÓDULO", enabled = !state.busy) {
                 try {
@@ -258,7 +259,7 @@ private fun Box64Panel(state: UiState, model: MainViewModel) {
                 }
             }
         }
-        Text("O interpretador precisa passar nesta sessão para liberar o Dynarec. Saída esperada 37.",
+        Text("Teste x86-64 primeiro. Saídas esperadas de 37 no teste estático e 38 no Unix dinâmico.",
             color = Muted, fontSize = 12.sp)
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -7,26 +7,43 @@ import java.util.Properties
 internal class Box64Package(directory: File, manifest: Properties) {
     private val engine = File(directory, Component.BOX64.filename)
     private val guest = File(directory, "libeasyexe_x64.so")
+    private val unix = File(directory, "libeasyexe_unix.so")
+    private val shared = File(directory, "libeasyexe_shared.so")
+    private val unixHash = manifest.getProperty("unixSha256")
+    private val sharedHash = manifest.getProperty("sharedSha256")
+    val hasUnix = unixHash != null || sharedHash != null
     private val version = manifest.getProperty("version")
     private val engineHash = manifest.getProperty("sha256")
     private val guestHash = manifest.getProperty("guestSha256")
-    private val activation = "box64/$version/$engineHash/$guestHash".toByteArray()
+    // Keep legacy modules usable for the static test. Bind a new activation to the entire set.
+    private val activation = if (hasUnix) {
+        "$version/$engineHash/$guestHash/$unixHash/$sharedHash".byteInputStream().digest().toByteArray()
+    } else "box64/$version/$engineHash/$guestHash".toByteArray()
     val stamp = DataPack("box64", "1", activation.size.toLong(), activation.inputStream().digest())
 
     fun prepare(storage: RuntimeStorage) = storage.installData(stamp) { activation.inputStream() }
 
     fun verify() {
         check(version == VERSION) { "Versão do módulo incompatível." }
-        fun validate(file: File, hash: String?, x64: Boolean) {
+        fun validate(file: File, hash: String?, kind: ElfKind) {
             check(file.isFile && file.canExecute()) { "${file.name} ausente ou sem permissão de execução." }
-            check(file.matchesElf(x64)) { "ABI ou formato ELF inválido em ${file.name}." }
+            check(file.matchesElf(kind)) { "ABI ou formato ELF inválido em ${file.name}." }
             check(file.inputStream().use { it.digest() } == hash) { "SHA-256 divergente em ${file.name}." }
         }
-        validate(engine, engineHash, false)
-        validate(guest, guestHash, true)
+        validate(engine, engineHash, ElfKind.HOST)
+        validate(guest, guestHash, ElfKind.STATIC_X64)
+        if (hasUnix) {
+            validate(unix, unixHash, ElfKind.DYNAMIC_X64)
+            validate(shared, sharedHash, ElfKind.DYNAMIC_X64)
+        }
     }
 
     fun command() = listOf(engine.absolutePath, guest.absolutePath)
+
+    fun unixCommand(): List<String> {
+        check(hasUnix) { "Atualize o módulo Box64 para testar o ELF dinâmico." }
+        return listOf(engine.absolutePath, unix.absolutePath, shared.absolutePath)
+    }
 
     companion object {
         const val VERSION = "0.4.4"
@@ -46,11 +63,21 @@ internal class Box64Probe(val dynarec: Boolean) : RuntimeBackend {
         "BOX64_TRACE_FILE" to "stderr",
     )
 
-    override fun accepts(result: ProcessResult): Boolean {
+    override fun accepts(result: ProcessResult) = result.exitCode == 37 &&
+        result.stdout == "easyexe-x86_64/1\n" && confirmedMode(result)
+
+    fun confirmedMode(result: ProcessResult): Boolean {
         val lines = result.stderr.lineSequence().toSet()
-        return !result.timedOut && result.exitCode == 37 && result.stdout == "easyexe-x86_64/1\n" &&
-            !result.stderr.endsWith(" [truncado]") && "EasyExe: fallback" !in lines &&
+        return !result.timedOut && !result.stderr.endsWith(" [truncado]") && "EasyExe: fallback" !in lines &&
             ("EasyExe: dispatch arm64" in lines) == dynarec &&
             ("EasyExe: interpreter" in lines) != dynarec
     }
+}
+
+internal object UnixProbe : RuntimeBackend {
+    private val interpreter = Box64Probe(dynarec = false)
+    override val label = "Unix · ELF dinâmico"
+    override val environment = interpreter.environment
+    override fun accepts(result: ProcessResult) = result.exitCode == 38 &&
+        result.stdout == "easyexe-unix/1\n" && interpreter.confirmedMode(result)
 }

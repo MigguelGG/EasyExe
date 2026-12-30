@@ -1,6 +1,6 @@
-# EasyExe v0.2.2 · Fase 2.2
+# EasyExe v0.2.3 · Fase 2.3
 
-O EasyExe organiza executáveis Windows no Android em modo paisagem. O APK principal inclui o diagnóstico ARM64. O módulo experimental Box64 traduz um único programa Linux x86-64 incluído e assinado. **A execução de .exe e .msi continua simulada.** O 7-Zip para Windows ainda depende da futura integração do Wine.
+O EasyExe organiza executáveis Windows no Android em modo paisagem. O APK principal inclui o diagnóstico ARM64. O módulo experimental Box64 traduz dois testes Linux x86-64 do pacote assinado, um estático e outro dinâmico. **A execução de .exe e .msi continua simulada.** O 7-Zip para Windows ainda depende da futura integração do Wine.
 
 ## Baixar e instalar
 
@@ -16,18 +16,19 @@ A chave de depuração pode mudar entre execuções do GitHub Actions. Uma assin
 2. **TESTAR ARM64** deve produzir `easyexe-probe/1 arm64-v8a` em stdout, `easyexe-probe: stderr ok` em stderr e `exit=42`. A segunda mensagem é intencional.
 3. Em **BOX64 / LINUX x86-64**, toque em **PREPARAR BOX64**. A preparação verifica o módulo e registra seus hashes, sem copiar os binários.
 4. Toque em **TESTAR x86-64**. Procure em **LOGS** a linha `easyexe-x86_64/1`, o marcador `EasyExe: interpreter`, `exit=37` e `timeout=false`. O teste começa com o Dynarec desativado.
-5. Se o interpretador passar nesta sessão, **TESTAR DYNAREC** inicia um processo separado. Exige a mesma saída e o marcador `EasyExe: dispatch arm64`. Retorno ao interpretador, execução ambígua ou prazo excedido reprovam o teste. **ENCERRAR** cancela o processo.
-6. **EXPORTAR RELATÓRIO** grava até 4 KiB no documento escolhido. Inclui versão, modelo, Android, ABI, plataforma ou SoC, renderizador OpenGL ES, RAM, espaço livre e o último estado de cada teste com tempo, timeout e código de saída quando disponíveis. Omite identificadores, caminhos, arquivos, eventos da biblioteca e texto bruto dos processos. **LIMPAR** em LOGS apaga os resultados da sessão.
+5. Após a aprovação do interpretador, toque em **TESTAR UNIX**. O teste dinâmico usa o interpretador e abre uma biblioteca x86-64 do módulo. Confira `easyexe-unix/1`, `exit=38` e `timeout=false`. Uma versão anterior do módulo pode oferecer só os testes estáticos. Consulte o [relatório da Fase 2.3](docs/unix.md).
+6. Se o interpretador passar nesta sessão, **TESTAR DYNAREC** inicia um processo separado. Exige a mesma saída e o marcador `EasyExe: dispatch arm64`. Retorno ao interpretador, execução ambígua ou prazo excedido reprovam o teste. **ENCERRAR** cancela o processo.
+7. **EXPORTAR RELATÓRIO** grava até 4 KiB no documento escolhido. Inclui versão, modelo, Android, ABI, plataforma ou SoC, renderizador OpenGL ES, RAM, espaço livre e o último estado de cada teste com tempo, timeout e código de saída quando disponíveis. Omite identificadores, caminhos, arquivos, eventos da biblioteca e texto bruto dos processos. **LIMPAR** em LOGS apaga os resultados da sessão.
 
-O instalador Android verifica o armazenamento dos APKs. Na compilação Debug local, o APK principal ocupou 9,37 MiB e o módulo 5,54 MiB. O módulo contém um tradutor de 22.486.704 bytes e um ELF de 736 bytes (21,45 MiB juntos). Reserve cerca de 40 MiB para o módulo e o teste, além do app principal. A preparação grava menos de 200 bytes de conteúdo e exige margem livre de 8 MiB. **LIMPAR DADOS OPCIONAIS** remove preparação e cache. **GERENCIAR MÓDULO** abre os detalhes do Android para desinstalar somente EasyExe Box64.
+O instalador Android verifica o armazenamento dos APKs. Na compilação Debug local, o APK principal ocupou 9,37 MiB e o módulo 5,54 MiB. Os quatro arquivos nativos do módulo somam cerca de 21,46 MiB após a extração. Reserve cerca de 40 MiB para o módulo e o teste, além do app principal. A preparação grava menos de 200 bytes de conteúdo e exige margem livre de 8 MiB. **LIMPAR DADOS OPCIONAIS** remove preparação e cache. **GERENCIAR MÓDULO** abre os detalhes do Android para desinstalar somente EasyExe Box64.
 
-**Validação física pendente.** No Redmi Note 8 Pro com Android 10, no S21 FE e no tablet Samsung, confira a variante real no relatório. Repita o teste do interpretador e depois o Dynarec. Registre qualquer falha do instalador, carregador ou mapeamento de memória. Confirme que o diagnóstico ARM64 continua disponível após remover o módulo. Consulte [arquitetura, restrições e licenças](docs/runtime.md).
+**Teste Unix pendente em aparelho.** A v0.2.2 passou nos testes ARM64 e x86-64 estáticos do Redmi Note 8 Pro. No Redmi Note 8 Pro com Android 10, no S21 FE e no tablet Samsung, confira a variante real no relatório. Repita o teste do interpretador e execute o novo teste Unix. Registre qualquer falha do instalador, carregador ou mapeamento de memória. Confirme que o diagnóstico ARM64 continua disponível após remover o módulo. Consulte [arquitetura, restrições e licenças](docs/runtime.md).
 
 ## Compilar e verificar
 
 Use o Gradle Wrapper com JDK 17, Android SDK 35, Build Tools 35.0.0 e NDK r28c (28.2.13676358). Configure `ANDROID_HOME` ou `sdk.dir` em `local.properties`. Para compilar somente o aplicativo, use `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`. No Windows use `gradlew.bat`. Os testes de interface usam Robolectric com API 35.
 
-Para compilar o módulo use Linux x86-64 com Bash, Python 3, CMake, Ninja, curl, patch, tar e sha256sum. A tarefa `:box64:assembleDebug` obtém o fonte por commit e confere seu hash. Para usar uma cópia local, defina `BOX64_ARCHIVE` com o caminho absoluto do mesmo tar.gz. O laboratório precisa ainda de qemu-user, e2fsprogs e unzip.
+Para compilar o módulo use Linux x86-64 com glibc 2.34 ou superior em `/lib/x86_64-linux-gnu/libc.so.6`, Bash, Python 3, CMake, Ninja, curl, patch, tar e sha256sum. A tarefa `:box64:assembleDebug` obtém o fonte por commit e confere seu hash. Para usar uma cópia local, defina `BOX64_ARCHIVE` com o caminho absoluto do mesmo tar.gz. O laboratório precisa ainda de qemu-user, e2fsprogs e unzip.
 
 ```bash
 export PATH="/usr/sbin:$PATH"
@@ -47,6 +48,7 @@ Em um Android ARM64 conectado via ADB, o teste padrão é `./gradlew :app:connec
 ./gradlew :box64:installDebug
 ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.box64=true
 ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.box64Dynarec=true
+./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.unix=true
 ```
 
 Use um aparelho ou perfil de teste sem dados importantes. A instrumentação do Gradle pode remover o aplicativo ao terminar.

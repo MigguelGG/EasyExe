@@ -65,6 +65,9 @@ class Box64Test {
     private val engine get() = File(folder.root, Component.BOX64.filename)
     private val guestFile get() = File(folder.root, "libeasyexe_x64.so")
 
+    private val unix get() = File(folder.root, "libeasyexe_unix.so")
+    private val shared get() = File(folder.root, "libeasyexe_shared.so")
+
     private fun runtimeFromApk(runner: ProcessRunner): RuntimeManager {
         val path = System.getProperty("box64.apk")
         assumeTrue("Informe o APK do módulo Box64", path != null)
@@ -72,7 +75,7 @@ class Box64Test {
         ZipFile(path).use { apk ->
             fun entry(name: String) = checkNotNull(apk.getEntry(name)) { "Ausente no APK: $name" }
             apk.getInputStream(entry("assets/box64.properties")).use { props.load(it) }
-            for (file in listOf(engine, guestFile)) {
+            for (file in listOf(engine, guestFile, unix, shared)) {
                 apk.getInputStream(entry("lib/arm64-v8a/${file.name}")).use { input ->
                     file.outputStream().use { input.copyTo(it) }
                 }
@@ -88,7 +91,7 @@ class Box64Test {
         return RuntimeManager(arm, catalog, storage, runner) { Box64Package(folder.root, props) }
     }
 
-    @Test fun companionMustBePreparedAndBothBinariesIntactBeforeLaunch() = runBlocking {
+    @Test fun companionMustBePreparedAndAllBinariesIntactBeforeLaunch() = runBlocking {
         val runtime = runtimeFromApk(ProcessRunner { throw AssertionError("Lançamento indevido") })
         val installed = runtime.inspect()
         assertTrue(installed.toString(), installed.box64.verified)
@@ -97,7 +100,9 @@ class Box64Test {
         runtime.prepareBox64()
         assertTrue(runtime.inspect().prepared)
         expectRefusal { runtime.runBox64(dynarec = true) }
-        for (file in listOf(guestFile, engine)) {
+        assertTrue(installed.unixAvailable)
+        expectRefusal { runtime.runUnix() }
+        for (file in listOf(guestFile, engine, unix, shared)) {
             RandomAccessFile(file, "rw").use { binary ->
                 val offset = binary.length() - 1
                 binary.seek(offset)
@@ -114,6 +119,16 @@ class Box64Test {
         val cleared = runtime.inspect()
         assertTrue(cleared.toString(), cleared.box64.verified)
         assertFalse(cleared.prepared)
+    }
+
+    @Test fun unixRequiresDistinctProtocolAndInterpreterEvidence() {
+        val success = ProcessResult("easyexe-unix/1\n", "EasyExe: interpreter\n", 38, false)
+        assertTrue(UnixProbe.accepts(success))
+        assertFalse(UnixProbe.accepts(interpreted))
+        assertFalse(UnixProbe.accepts(success.copy(exitCode = 3)))
+        assertFalse(UnixProbe.accepts(success.copy(stdout = "")))
+        assertFalse(UnixProbe.accepts(success.copy(stderr = dispatched.stderr)))
+        assertFalse(UnixProbe.accepts(success.copy(timedOut = true)))
     }
 
     @Test fun realCompanionUnderQemu() = runBlocking {
@@ -134,6 +149,22 @@ class Box64Test {
             assertEquals(37, result.events.last().exitCode)
             assertTrue(result.events.any { it.message.endsWith("easyexe-x86_64/1") })
         }
+        val dynamic = runtime.runUnix()
+        println("QEMU Unix: ${dynamic.events}")
+        assertTrue(dynamic.events.toString(), dynamic.passed)
+        assertEquals("easyexe-unix/1\n", dynamic.process.stdout)
+        assertEquals(38, dynamic.process.exitCode)
+        assertFalse(dynamic.process.timedOut)
+
+        // Host-only fault injection. The real guest must fail when dlopen cannot find its DSO.
+        val missing = runner.run(listOf(engine.path, unix.path, folder.root.resolve("missing.so").path),
+            folder.root, UnixProbe.environment)
+        println("QEMU Unix missing DSO: $missing")
+        assertFalse(missing.timedOut)
+        assertEquals(3, missing.exitCode)
+        assertEquals("", missing.stdout)
+        assertTrue(shared.delete())
+        expectRefusal { runtime.runUnix() }
         guestFile.appendBytes(byteArrayOf(1))
         expectRefusal { runtime.runBox64(dynarec = true) }
         runtime.clearOptionalData()

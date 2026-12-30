@@ -47,17 +47,19 @@ internal class RuntimeManager(
     suspend fun inspect(): RuntimeReport = mutex.withLock {
         withContext(Dispatchers.IO) {
             var prepared = false
+            var unixAvailable = false
             val box64 = try {
                 val module = verifiedModule()
                 prepared = storage.contains(module.stamp)
                 if (!prepared || interpreted != module.stamp) interpreted = null
+                unixAvailable = module.hasUnix
                 ComponentStatus(Box64Package.VERSION)
             } catch (e: Exception) {
                 interpreted = null
                 ComponentStatus(issue = e.message ?: "Módulo indisponível.")
             }
             RuntimeReport(device, catalog.inspect() + (Component.BOX64 to box64),
-                storage.freeBytes(), storage.hasRemovableFiles(), prepared, interpreted != null)
+                storage.freeBytes(), storage.hasRemovableFiles(), prepared, interpreted != null, unixAvailable)
         }
     }
 
@@ -86,14 +88,20 @@ internal class RuntimeManager(
         }
     }
 
-    suspend fun runBox64(dynarec: Boolean): ProbeResult = mutex.withLock {
+    suspend fun runBox64(dynarec: Boolean) = runGuest(Box64Probe(dynarec))
+
+    suspend fun runUnix() = runGuest(UnixProbe)
+
+    private suspend fun runGuest(backend: RuntimeBackend): ProbeResult = mutex.withLock {
         withContext(Dispatchers.IO) {
-            if (!dynarec) interpreted = null
+            val baseline = backend is Box64Probe && !backend.dynarec
+            if (baseline) interpreted = null
             val module = verifiedModule()
             check(storage.contains(module.stamp)) { "Prepare o módulo Box64 primeiro." }
-            check(!dynarec || interpreted == module.stamp) { "Valide o interpretador nesta sessão." }
-            val result = execute(Box64Probe(dynarec), module.command())
-            if (!dynarec && result.passed) interpreted = module.stamp
+            check(baseline || interpreted == module.stamp) { "Valide o interpretador nesta sessão." }
+            val command = if (backend === UnixProbe) module.unixCommand() else module.command()
+            val result = execute(backend, command)
+            if (baseline && result.passed) interpreted = module.stamp
             result
         }
     }

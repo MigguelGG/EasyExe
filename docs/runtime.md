@@ -1,8 +1,8 @@
-# EasyExe v0.2.2 — diagnóstico do runtime
+# EasyExe v0.2.3 — diagnóstico do runtime
 
 ## Escopo
 
-O APK principal executa um [ELF Linux ARM64 próprio](../app/src/main/native/probe.S). O módulo opcional **EasyExe Box64** acrescenta a tradução de um único [ELF Linux x86-64 próprio](../experiments/box64/probe-x86_64.S). Os dois programas usam apenas `write` e `exit`. Assim é possível testar a criação de processos e a tradução de instruções sem instalar uma distribuição Linux.
+O APK principal executa um [ELF Linux ARM64 próprio](../app/src/main/native/probe.S). O módulo opcional **EasyExe Box64** acrescenta a tradução do [teste x86-64 estático](../experiments/box64/probe-x86_64.S) e do [teste Unix dinâmico](unix.md). Os dois diagnósticos originais usam apenas `write` e `exit`. O novo teste também requer resolução de símbolos e abertura de biblioteca. Assim é possível testar a criação de processos e a tradução de instruções sem instalar uma distribuição Linux.
 
 O EasyExe não aceita outros ELF nem passa arquivos importados ao Box64. **EXECUTAR** em `.exe` ou `.msi` mantém a simulação de `MockRunner` da v0.1. Perfis, atalhos e importações continuam independentes dos diagnósticos. As pastas de cada item ainda não são prefixos inicializados pelo Wine.
 
@@ -15,8 +15,10 @@ Os dois APKs têm alvo 35. O app requer API 26 ou superior. O módulo `dev.easye
 | `libeasyexe_probe.so` | Executável ARM64 independente de posição (PIE), gerado pelo [Gradle do app](../app/build.gradle.kts) sem libc nem carregador dinâmico. |
 | `libeasyexe_box64.so` | PIE ARM64 compilado para Android com o NDK r28c. O carregador é `/system/bin/linker64`. As dependências diretas são `libc.so`, `libdl.so` e `libm.so`. |
 | `libeasyexe_x64.so` | Convidado x86-64 estático, sem libc. O Android instala o arquivo junto do tradutor. O Box64 recebe seu caminho como único argumento e carrega o ELF. |
+| `libeasyexe_unix.so` | PIE x86-64 com dependência de `libc.so.6`. Recebe o caminho absoluto da biblioteca verificada. |
+| `libeasyexe_shared.so` | Biblioteca x86-64 com a função `easyexe_emit`, carregada em tempo de execução. |
 
-O [script do módulo](../box64/build-box64.sh) confere o SHA-256 do arquivo-fonte de [Box64 v0.4.4](https://github.com/ptitSeb/box64/tree/2f130fab1d6e1a4ee8a71dc60cfdfcc839ad192a), aplica o patch de diagnóstico e compila com `ANDROID=ON`, `TERMUX=OFF`, `NOLOADADDR=ON`, `ARM_DYNAREC=ON` e `BOX32=OFF`. A compilação verifica as dependências diretas e grava a versão e os dois hashes em `assets/box64.properties`.
+O [script do módulo](../box64/build-box64.sh) confere o SHA-256 do arquivo-fonte de [Box64 v0.4.4](https://github.com/ptitSeb/box64/tree/2f130fab1d6e1a4ee8a71dc60cfdfcc839ad192a), aplica o patch de diagnóstico e compila com `ANDROID=ON`, `TERMUX=OFF`, `NOLOADADDR=ON`, `ARM_DYNAREC=ON` e `BOX32=OFF`. A compilação verifica as dependências diretas e grava a versão e os quatro hashes em `assets/box64.properties`.
 
 Os testes exigem ABI primária `arm64-v8a` e processo de 64 bits. [AndroidRuntime](../app/src/main/java/dev/easyexe/service/runtime/AndroidRuntime.kt) verifica se o módulo está habilitado, se a [assinatura corresponde à do app](https://developer.android.com/reference/android/content/pm/PackageManager#checkSignatures(java.lang.String,%20java.lang.String)) e se `linker64` está disponível. Só então lê os metadados do APK. Use os dois APKs da mesma compilação. A [chave de depuração](https://developer.android.com/studio/publish/app-signing) pode mudar entre compilações e impedir a atualização.
 
@@ -31,8 +33,9 @@ Os testes exigem ABI primária `arm64-v8a` e processo de 64 bits. [AndroidRuntim
 | ARM64 | `easyexe-probe/1 arm64-v8a\n` | Exatamente `easyexe-probe: stderr ok\n` | 42 |
 | Interpretador, `BOX64_DYNAREC=0` | `easyexe-x86_64/1\n` | Linha `EasyExe: interpreter` | 37 |
 | Dynarec, `BOX64_DYNAREC=1` | `easyexe-x86_64/1\n` | Linha `EasyExe: dispatch arm64` | 37 |
+| Unix, `BOX64_DYNAREC=0` | `easyexe-unix/1\n` | Linha `EasyExe: interpreter` | 38 |
 
-O [patch local](../box64/easyexe-dispatch.patch) registra a entrada no interpretador ou o despacho de um bloco para `native_prolog`. Pedir Dynarec ou criar um bloco não comprova o despacho. Ambos os testes Box64 rejeitam marcador ausente, modos misturados, retorno ao interpretador (`EasyExe: fallback`) ou stderr truncado. Outras linhas de aviso são permitidas. Todos os testes exigem conclusão dentro do prazo. Uma falha ao criar o processo fica sem código de saída.
+O [patch local](../box64/easyexe-dispatch.patch) registra a entrada no interpretador ou o despacho de um bloco para `native_prolog`. Pedir Dynarec ou criar um bloco não comprova o despacho. Todos os testes Box64 rejeitam marcador ausente, modos misturados, retorno ao interpretador (`EasyExe: fallback`) ou stderr truncado. Outras linhas de aviso são permitidas. Todos os testes exigem conclusão dentro do prazo. Uma falha ao criar o processo fica sem código de saída.
 
 [ProcessRunner](../app/src/main/java/dev/easyexe/service/runtime/ProcessRunner.kt) usa `ProcessBuilder` sem shell, com argumentos fixos, ambiente mínimo e `HOME` e `TMPDIR` no cache privado. O app desativa [arquivos de configuração e DynaCache](https://github.com/ptitSeb/box64/blob/v0.4.4/docs/box64.pod). Fecha stdin e drena stdout e stderr em paralelo. Retém até 4 KiB por canal e registra até 16 linhas de cada um, agrupadas por canal. A ordem entre canais pode diferir da ordem original.
 
@@ -59,7 +62,7 @@ Após cinco segundos, cancelamento ou descarte do ViewModel, o executor solicita
 
 ## Armazenamento e entrega modular
 
-[RuntimeStorage](../app/src/main/java/dev/easyexe/service/runtime/RuntimeStorage.kt) guarda dados compartilhados em `noBackupFilesDir/runtime-components` e temporários em `cacheDir/runtime`. Preparar o Box64 grava somente um registro com versão e hashes. O app reutiliza dados idênticos, verifica o espaço antes da leitura, grava por blocos e confere comprimento e hash antes da troca atômica. Atualizar exige espaço para a nova cópia. A reserva de 8 MiB para instalação de dados e diagnóstico é uma escolha do projeto.
+[RuntimeStorage](../app/src/main/java/dev/easyexe/service/runtime/RuntimeStorage.kt) guarda dados compartilhados em `noBackupFilesDir/runtime-components` e temporários em `cacheDir/runtime`. Preparar o Box64 grava somente uma impressão SHA-256 da versão e dos hashes. O app reutiliza dados idênticos, verifica o espaço antes da leitura, grava por blocos e confere comprimento e hash antes da troca atômica. Atualizar exige espaço para a nova cópia. A reserva de 8 MiB para instalação de dados e diagnóstico é uma escolha do projeto.
 
 A limpeza confirmada remove apenas essas duas pastas. Para liberar o espaço do tradutor, desinstale **EasyExe Box64** pelo Android. Desinstalar o app principal apaga seus [dados privados](https://developer.android.com/training/data-storage/app-specific), inclusive a biblioteca, os prefixos por UUID e o Workspace.
 
@@ -80,4 +83,4 @@ O plano para o **DevEasy** é compartilhar componentes imutáveis entre projetos
 
 Com os ELF extraídos do APK, QEMU 10.0.13 em modo usuário com Bionic do AOSP Android 14 executou os dois modos com os modelos de CPU Cortex-A53, A55 e A76. Nos seis casos houve stdout exato, marcador esperado e saída 37. O carregador avisou que faltava `/linkerconfig/ld.config.txt` no ambiente de laboratório. A [Bionic do AOSP](https://android.googlesource.com/platform/bionic/+/master/libc/NOTICE) é usada no host sob licenças por arquivo, incluindo BSD. Na compilação local, usamos CMake 3.31.6 (BSD-3-Clause) e Ninja 1.11.1 (Apache-2.0). O [teste de integração opcional](../app/src/test/java/dev/easyexe/Box64Test.kt) usa os arquivos extraídos do APK do módulo.
 
-QEMU encaminha as chamadas ao kernel Linux do computador. O ensaio não mede desempenho no telefone nem valida o instalador, as permissões entre pacotes ou a ROM. Os testes em aparelho de [ARM64](../app/src/androidTest/java/dev/easyexe/NativeProbeTest.kt) e [Box64](../app/src/androidTest/java/dev/easyexe/Box64DeviceTest.kt) estão descritos no [README](../README.md). **A validação em Android físico, inclusive no Redmi Note 8 Pro com Android 10, permanece pendente.**
+QEMU encaminha as chamadas ao kernel Linux do computador. O ensaio não mede desempenho no telefone nem valida o instalador, as permissões entre pacotes ou a ROM. Os testes em aparelho de [ARM64](../app/src/androidTest/java/dev/easyexe/NativeProbeTest.kt) e [Box64](../app/src/androidTest/java/dev/easyexe/Box64DeviceTest.kt) estão descritos no [README](../README.md). O diagnóstico enviado do Redmi Note 8 Pro com Android 10 confirma os três testes da v0.2.2. O [novo teste Unix da v0.2.3](unix.md) ainda precisa de validação física.

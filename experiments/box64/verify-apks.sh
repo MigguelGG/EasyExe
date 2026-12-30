@@ -22,6 +22,7 @@ with zipfile.ZipFile(sys.argv[1]) as app, zipfile.ZipFile(sys.argv[2]) as module
     if any('libeasyexe_box64' in name or 'libeasyexe_x64' in name for name in app.namelist()):
         raise SystemExit('Optional component duplicated in main APK')
     expected = {'lib/arm64-v8a/libeasyexe_box64.so', 'lib/arm64-v8a/libeasyexe_x64.so'}
+    expected.update({'lib/arm64-v8a/libeasyexe_unix.so', 'lib/arm64-v8a/libeasyexe_shared.so'})
     if {name for name in module.namelist() if name.startswith('lib/')} != expected:
         raise SystemExit('Unexpected module ABI or dependencies')
     if not module.read('assets/BOX64-NOTICES.txt').startswith(b'Box64 0.4.4'):

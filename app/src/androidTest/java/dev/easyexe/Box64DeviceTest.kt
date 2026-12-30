@@ -27,6 +27,14 @@ class Box64DeviceTest {
         assertGuest(runtime.runBox64(dynarec = true))
     }
 
+    @Test fun installedDynamicUnix() = runBlocking {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("unix") == "true")
+        prepareAndRunInterpreter()
+        val result = runtime.runUnix()
+        assertTrue(result.events.toString(), result.passed)
+        assertEquals(38, result.events.last().exitCode)
+    }
+
     private suspend fun prepareAndRunInterpreter() {
         val installed = runtime.inspect()
         assertTrue(installed.toString(), installed.device.supportsArm64 && installed.box64.verified)

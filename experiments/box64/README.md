@@ -2,7 +2,7 @@
 
 ## Android com Bionic
 
-O [procedimento principal](../../README.md#compilar-e-verificar) usa o [Box64 0.4.4](../../box64/build-box64.sh) e o ELF montado a partir de [probe-x86_64.S](probe-x86_64.S). O [teste JVM](../../app/src/test/java/dev/easyexe/Box64Test.kt) relê esses dois arquivos do APK, confere os hashes e exercita o mesmo RuntimeManager. Só o teste prefixa a chamada com QEMU e fornece o diretório das bibliotecas Android.
+O [procedimento principal](../../README.md#compilar-e-verificar) usa o [Box64 0.4.4](../../box64/build-box64.sh) com o [ELF estático](probe-x86_64.S), o [PIE dinâmico](probe-unix.S) e sua [biblioteca](libunix.c). O [teste JVM](../../app/src/test/java/dev/easyexe/Box64Test.kt) relê esses quatro arquivos do APK, confere os hashes e exercita o mesmo RuntimeManager. Só o teste prefixa a chamada com QEMU e fornece o diretório das bibliotecas Android.
 
 O [script de preparação](prepare-bionic.sh) verifica o digest do [APEX ARM64 do AOSP Android 14](https://android.googlesource.com/platform/prebuilts/runtime/+/98857cec0a64b4524a3d1acfa9848dd7a8f3487b) e extrai linker64, libc, libdl e libm com debugfs em modo de leitura. O host não reproduz o Android completo. A ausência de /linkerconfig/ld.config.txt pode gerar avisos. Os testes exigem o marcador correto mesmo na presença de avisos. Nenhum desses arquivos do AOSP acompanha os APKs.
 

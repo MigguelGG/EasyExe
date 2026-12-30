@@ -41,13 +41,15 @@ jobs:
             :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest \
             :box64:assembleDebug :box64:lintDebug
 
-      - name: Conferir assinatura, conteúdo e os três resultados emulados
+      - name: Conferir assinatura, conteúdo e resultados emulados
         run: |
           bash experiments/box64/verify-apks.sh
           tests=app/build/test-results/testDebugUnitTest/TEST-dev.easyexe
           grep -F 'QEMU AArch64:' "$tests.RuntimeTest.xml"
           grep -F 'QEMU Box64: dynarec=false' "$tests.Box64Test.xml"
           grep -F 'QEMU Box64: dynarec=true' "$tests.Box64Test.xml"
+          grep -F 'QEMU Unix:' "$tests.Box64Test.xml"
+          grep -F 'QEMU Unix missing DSO:' "$tests.Box64Test.xml"
 
       - name: Publicar APK Debug
         uses: actions/upload-artifact@v6

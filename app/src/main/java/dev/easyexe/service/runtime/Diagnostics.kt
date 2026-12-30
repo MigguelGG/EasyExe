@@ -3,7 +3,7 @@ package dev.easyexe.service.runtime
 import dev.easyexe.BuildConfig
 
 internal enum class TestMode(val label: String) {
-    ARM64("ARM64"), INTERPRETER("Interpretador"), DYNAREC("Dynarec")
+    ARM64("ARM64"), INTERPRETER("Interpretador"), DYNAREC("Dynarec"), UNIX("Unix dinâmico")
 }
 
 /** The export schema cannot contain paths, log entries, process streams or exception messages. */
@@ -33,13 +33,14 @@ internal class Diagnostics {
     private var hardware: Hardware? = null
 
     fun record(mode: TestMode, measurement: Measurement) {
-        if (mode == TestMode.INTERPRETER) measurements.remove(TestMode.DYNAREC)
+        if (mode == TestMode.INTERPRETER) resetBox64()
         measurements[mode] = measurement
     }
 
     fun resetBox64() {
         measurements.remove(TestMode.INTERPRETER)
         measurements.remove(TestMode.DYNAREC)
+        measurements.remove(TestMode.UNIX)
     }
 
     fun clear() {
