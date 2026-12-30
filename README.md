@@ -4,7 +4,7 @@ O EasyExe organiza executáveis Windows no Android em modo paisagem. O APK princ
 
 ## Baixar e instalar
 
-1. Entre no GitHub com acesso ao repositório. Em [Actions → EasyExe Debug](https://github.com/miguelamorimsilva380-boop/EasyExe/actions/workflows/easyexe.yml), escolha uma execução bem-sucedida da branch `main`.
+1. Entre no GitHub com acesso ao repositório. Em [Actions → EasyExe Debug](https://github.com/MigguelGG/EasyExe/actions/workflows/easyexe.yml), escolha uma execução bem-sucedida da branch `main`.
 2. Em **Artifacts**, baixe **EasyExe** e extraia `app-debug.apk`. Para testar x86-64, baixe também **EasyExe-Box64** e extraia `box64-debug.apk` **da mesma execução**.
 3. Instale o app principal (Android 8 ou superior) e, se desejar, o módulo (Android 10 ou superior, ARM64). O módulo aparece nos aplicativos das configurações do Android, sem ícone adicional no launcher. Execute os testes pelo EasyExe.
 
