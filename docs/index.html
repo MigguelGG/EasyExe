@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="EasyExe DevDocks: histórico verificável de versões e próximos passos do runtime Android.">
+  <title>EasyExe DevDocks</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <p class="project">EasyExe DevDocks</p>
+    <nav aria-label="Navegação principal">
+      <a href="#changelog">Changelog</a>
+      <a href="#roadmap">Roadmap</a>
+      <a href="https://github.com/MigguelGG/EasyExe">GitHub</a>
+    </nav>
+  </header>
+  <main>
+    <section id="changelog" aria-labelledby="changelog-title">
+      <h1 id="changelog-title">Changelog</h1>
+      <p>Histórico técnico do EasyExe, em ordem decrescente. As versões abaixo são versões do código-fonte registradas no Gradle, não necessariamente releases públicas.</p>
+      <p>Referência: <a href="https://github.com/MigguelGG/EasyExe/commits/main/">histórico da main</a>. As evidências em laboratório e em aparelho físico são registradas separadamente.</p>
+
+      <article id="v0-2-4" aria-labelledby="v0-2-4-title">
+        <h2 id="v0-2-4-title">0.2.4</h2>
+        <p class="meta"><time datetime="2026-12-30">2026-12-30</time> / <a href="https://github.com/MigguelGG/EasyExe/commit/465eddfcb0e688745cbe999628ebfb3e1ef4201c">465eddf</a> / Wine Lab</p>
+        <h3>Adicionado</h3>
+        <ul>
+          <li>Módulo opcional Wine Lab, com Wine 10.0 x64 e bibliotecas mínimas verificadas por hash.</li>
+          <li>Consulta manual de Releases estáveis do GitHub, comparação de versões e abertura da página de download; sem instalação automática ou atualização em segundo plano.</li>
+          <li>Preparação da compilação Release, assinatura comum dos módulos, somas SHA-256 e geração de rascunhos de Release por tag.</li>
+        </ul>
+        <h3>Corrigido</h3>
+        <ul>
+          <li>Adaptações das chamadas glibc/Bionic no Box64 para a inicialização do carregador Wine x64, incluindo símbolos e convenções de erro.</li>
+        </ul>
+        <h3>Experimental</h3>
+        <ul>
+          <li>Em QEMU ARM64 + Bionic AOSP 14, <code>wine64 --version</code> retornou Wine 10.0 e exit 0. Os ensaios ARM64, interpretador, Dynarec e Unix retornaram 42, 37, 37 e 38.</li>
+          <li>Compilação local Debug e Release concluída; 26 testes JVM aprovados, Lint sem erros e três avisos. Assinatura testada com chave descartável.</li>
+        </ul>
+        <h3>Pendente</h3>
+        <ul>
+          <li>Inicialização do prefixo Wine falhou no laboratório: reexecução do loader e abortos na Bionic; sem registro ou drive C válido.</li>
+          <li>Validar Wine Lab e Unix dinâmico em Android físico, ciclo de vida do wineserver, execução de 7-Zip Windows x64 e apresentação gráfica de janelas.</li>
+          <li>Verificar assinatura de distribuição, rascunho de Release no GitHub e atualização a partir de versão pública.</li>
+        </ul>
+        <p>Fontes: <a href="https://github.com/MigguelGG/EasyExe/blob/465eddfcb0e688745cbe999628ebfb3e1ef4201c/docs/wine.md">Wine Lab</a>, <a href="https://github.com/MigguelGG/EasyExe/blob/465eddfcb0e688745cbe999628ebfb3e1ef4201c/docs/releases.md">distribuição</a> e <a href="https://github.com/MigguelGG/EasyExe/blob/465eddfcb0e688745cbe999628ebfb3e1ef4201c/README.md">README</a>.</p>
+      </article>
+
+      <article id="v0-2-3" aria-labelledby="v0-2-3-title">
+        <h2 id="v0-2-3-title">0.2.3</h2>
+        <p class="meta"><time datetime="2026-12-30">2026-12-30</time> / <a href="https://github.com/MigguelGG/EasyExe/commit/e365dd177014ee1a7fdd99cc8667811804b8c066">e365dd1</a> / Unix dinâmico</p>
+        <h3>Adicionado</h3>
+        <ul>
+          <li>Diagnóstico de ELF Linux x86-64 dinâmico e biblioteca compartilhada, por meio do interpretador Box64.</li>
+          <li>Verificação dos quatro ELF do módulo e controle de falha quando a biblioteca compartilhada está ausente.</li>
+        </ul>
+        <h3>Experimental</h3>
+        <ul>
+          <li>Em Linux x86-64 e em QEMU ARM64 com Bionic, o teste dinâmico retornou exit 38; sem a biblioteca, exit 3. No laboratório local, 22 testes JVM passaram e o Lint do app não apresentou erros (três avisos).</li>
+        </ul>
+        <h3>Pendente</h3>
+        <ul>
+          <li>Repetir o novo teste Unix em Android físico. A abertura de EXE/MSI permanece simulada; Wine e 7-Zip não estão disponíveis nesta etapa.</li>
+        </ul>
+        <p>Fonte: <a href="https://github.com/MigguelGG/EasyExe/blob/e365dd177014ee1a7fdd99cc8667811804b8c066/docs/unix.md">relatório Unix</a>.</p>
+      </article>
+
+      <article id="v0-2-2" aria-labelledby="v0-2-2-title">
+        <h2 id="v0-2-2-title">0.2.2</h2>
+        <p class="meta"><time datetime="2026-12-30">2026-12-30</time> / <a href="https://github.com/MigguelGG/EasyExe/commit/b358e137a80817091c3c2807b70f720ed2f37538">b358e13</a> / Box64</p>
+        <h3>Adicionado</h3>
+        <ul>
+          <li>Módulo Box64 0.4.4 removível para Android ARM64, com verificação de assinatura e integridade do executável e do teste x86-64 estático.</li>
+          <li>Diagnósticos separados de interpretador e Dynarec, detecção de hardware e exportação de relatório sanitizado de até 4 KiB.</li>
+        </ul>
+        <h3>Experimental</h3>
+        <ul>
+          <li>Interpretador e Dynarec retornaram exit 37 no laboratório QEMU/Bionic, com marcadores distintos.</li>
+          <li>A documentação da versão 0.2.3 registra a validação posterior dos testes ARM64, interpretador e Dynarec estáticos da 0.2.2 em um Redmi Note 8 Pro (Android 10). Não equivale a um teste de Wine ou de programas Windows.</li>
+        </ul>
+        <h3>Pendente</h3>
+        <ul>
+          <li>Expandir a tradução para convidados dinâmicos e integrar Wine; EXE/MSI ainda simulados nesta versão.</li>
+        </ul>
+        <p>Fontes: <a href="https://github.com/MigguelGG/EasyExe/blob/b358e137a80817091c3c2807b70f720ed2f37538/docs/runtime.md">runtime 0.2.2</a> e <a href="https://github.com/MigguelGG/EasyExe/blob/e365dd177014ee1a7fdd99cc8667811804b8c066/README.md">validação registrada posteriormente</a>.</p>
+      </article>
+
+      <article id="v0-2-1" aria-labelledby="v0-2-1-title">
+        <h2 id="v0-2-1-title">0.2.1</h2>
+        <p class="meta"><time datetime="2026-12-30">2026-12-30</time> / <a href="https://github.com/MigguelGG/EasyExe/commit/8191c6a64ab95d3740be3e7d79b818cda4f2d406">8191c6a</a> / ARM64</p>
+        <h3>Adicionado</h3>
+        <ul>
+          <li>Diagnóstico de ELF Linux ARM64 nativo incorporado ao APK, com validação de ABI e espaço, captura de stdout/stderr, código de saída, timeout e cancelamento.</li>
+          <li>Área de armazenamento compartilhado para componentes de dados, verificados por hash.</li>
+        </ul>
+        <h3>Experimental</h3>
+        <ul>
+          <li>Preparado teste ARM64 sob QEMU no CI e ensaio separado de Box64 no host Linux. O diagnóstico espera exit 42 e os marcadores de stdout/stderr definidos no README.</li>
+        </ul>
+        <h3>Pendente</h3>
+        <ul>
+          <li>Validação em telefone e incorporação de um tradutor ao APK. Nenhum Wine distribuído; EXE/MSI simulados.</li>
+        </ul>
+        <p>Fonte: <a href="https://github.com/MigguelGG/EasyExe/blob/8191c6a64ab95d3740be3e7d79b818cda4f2d406/docs/runtime.md">runtime 0.2.1</a>.</p>
+      </article>
+
+      <article id="v0-1" aria-labelledby="v0-1-title">
+        <h2 id="v0-1-title">0.1</h2>
+        <p class="meta"><time datetime="2026-12-30">2026-12-30</time> / <a href="https://github.com/MigguelGG/EasyExe/commit/88fb23aa5873896b23a8af1b2798868729853708">88fb23a</a> / base do aplicativo</p>
+        <h3>Adicionado</h3>
+        <ul>
+          <li>Interface Android Kotlin/Compose em paisagem, biblioteca local de EXE/MSI, perfis SAFE e OPTIMIZED, arquitetura configurável, atalhos e painel de logs.</li>
+          <li>DevEasy com Workspace e catálogo estático, sem ambiente Linux executável.</li>
+          <li>Na mesma versão, <a href="https://github.com/MigguelGG/EasyExe/commit/6b5d3f1bfe843085159232fca880a902b3bbaac8">CI Debug</a> e <a href="https://github.com/MigguelGG/EasyExe/commit/f57925f8faa1e2029d7b71dc6ff5174e1f461729">refinamento visual em roxo</a> foram incorporados à main.</li>
+        </ul>
+        <h3>Experimental</h3>
+        <ul><li>O executor MockRunner simula o processo e o código de saída; não inicia binários Windows.</li></ul>
+        <h3>Pendente</h3>
+        <ul><li>Runtime nativo, tradução x86-64, compatibilidade Windows e execução real.</li></ul>
+        <p>Fonte: <a href="https://github.com/MigguelGG/EasyExe/blob/88fb23aa5873896b23a8af1b2798868729853708/README.md">README 0.1</a>.</p>
+      </article>
+    </section>
+    <section id="roadmap" aria-labelledby="roadmap-title">
+      <h1 id="roadmap-title">Roadmap</h1>
+      <p>Trabalho pendente descrito no repositório. Sem estimativa ou garantia de compatibilidade.</p>
+      <ol>
+        <li><strong>Prefixo Wine:</strong> resolver reexecução do loader, problemas GLIBC/Bionic, locale, gerenciamento de processos e comunicação com wineserver.</li>
+        <li><strong>Android físico:</strong> validar os módulos da mesma compilação, incluindo Unix e Wine, com relatórios exportados e sem extrapolar resultados de QEMU.</li>
+        <li><strong>Primeiro programa Windows:</strong> testar um aplicativo pequeno e apresentar a janela no Android; 7-Zip Windows x64 continua sendo o alvo.</li>
+        <li><strong>Gráficos:</strong> testar apresentação 2D e capacidades reais dos drivers, com pesquisa sobre opções Adreno e Mali. Nenhuma GPU homologada para o Wine.</li>
+        <li><strong>Publicação:</strong> validar assinatura persistente, rascunho de Release, somas e consulta a uma Release pública.</li>
+        <li><strong>DevEasy:</strong> investigar módulos imutáveis compartilhados e ambiente de desenvolvimento, sem prometer instalação ou downloads ainda não implementados.</li>
+      </ol>
+      <p>Referências: <a href="https://github.com/MigguelGG/EasyExe/blob/main/docs/wine.md">Wine Lab</a>, <a href="https://github.com/MigguelGG/EasyExe/blob/main/docs/runtime.md">runtime</a> e <a href="https://github.com/MigguelGG/EasyExe/blob/main/docs/releases.md">releases</a>.</p>
+    </section>
+  </main>
+  <footer>
+    <p>EasyExe DevDocks / <a href="https://github.com/MigguelGG/EasyExe">Código-fonte</a> / <a href="assets/JetBrainsMono-OFL.txt">Licença da fonte</a></p>
+  </footer>
+</body>
+</html>
