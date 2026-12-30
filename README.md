@@ -2,6 +2,14 @@
 
 Utilitário Android em paisagem para organizar arquivos Windows e configurar perfis por item. Esta fase simula a execução. O botão **EXECUTAR** acrescenta eventos com código de saída simulado e salva o estado do item. Nenhum processo Windows é iniciado.
 
+## Baixar o APK pelo GitHub Actions
+
+1. Entre no GitHub com uma conta que tenha acesso ao repositório e abra [Actions → EasyExe Debug](https://github.com/miguelamorimsilva380-boop/EasyExe/actions/workflows/easyexe.yml).
+2. Escolha uma execução concluída com sucesso na branch `main`. Confira o commit para identificar a versão.
+3. Em **Artifacts**, clique em **EasyExe**. Extraia o ZIP e abra `app-debug.apk` no Android 8.0 ou superior.
+
+Cada atualização da `main` inicia uma compilação. Para gerar um novo APK manualmente, abra o mesmo workflow, clique em **Run workflow**, selecione `main` e confirme. Essa opção requer acesso de escrita. O APK de depuração só é publicado após a compilação, os testes unitários e o Lint passarem.
+
 ## Compilar
 
 Use JDK 17 e Android SDK 35 com Build Tools 35.0.0. Abra a raiz no Android Studio ou indique o SDK por `ANDROID_HOME` ou pela propriedade `sdk.dir` de `local.properties`. O Gradle Wrapper acompanha o projeto.
