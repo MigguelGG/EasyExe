@@ -27,12 +27,15 @@ data class RuntimeReport(
     val components: Map<Component, ComponentStatus>,
     val freeBytes: Long,
     val removable: Boolean,
+    val prepared: Boolean = false,
+    val interpreterApproved: Boolean = false,
 ) {
+    val box64 get() = components.getValue(Component.BOX64)
     val probe get() = components.getValue(Component.PROBE)
     val missingForWindows: List<String> get() = buildList {
         if (!components.getValue(Component.WINE).verified) add("Wine")
-        if (!components.getValue(Component.BOX64).verified && !components.getValue(Component.FEX).verified) {
-            add("Box64 ou FEX")
+        if (!components.getValue(Component.FEX).verified) {
+            add(if (box64.verified) "Tradutor Windows (Box64 só para diagnóstico)" else "Box64 ou FEX")
         }
         for (kind in listOf(Component.DISPLAY, Component.RENDERER)) {
             if (!components.getValue(kind).verified) add(kind.label)
@@ -62,7 +65,7 @@ internal class NativeCatalog(
                 !binary.canExecute() -> "Execução indisponível no diretório nativo."
                 else -> runCatching {
                     when {
-                        !binary.isArm64Pie() -> "ELF ARM64 inválido."
+                        !binary.matchesElf() -> "ELF ARM64 inválido."
                         binary.inputStream().use { it.digest() } != spec.sha256 -> "SHA-256 divergente."
                         else -> null
                     }
@@ -72,12 +75,14 @@ internal class NativeCatalog(
         }
     }
 
-    private fun File.isArm64Pie(): Boolean {
-        if (length() < 64) return false
-        val header = ByteArray(20)
-        DataInputStream(inputStream()).use { it.readFully(header) }
-        // ELF64, little endian, ET_DYN, EM_AARCH64.
-        return header.copyOfRange(0, 7).contentEquals(byteArrayOf(127, 69, 76, 70, 2, 1, 1)) &&
-            header.copyOfRange(16, 20).contentEquals(byteArrayOf(3, 0, 0xb7.toByte(), 0))
-    }
+}
+
+// ELF64 little endian. Executable x86-64 guest or position-independent ARM64 host.
+internal fun File.matchesElf(guest: Boolean = false): Boolean {
+    if (length() < 64) return false
+    val header = ByteArray(20)
+    DataInputStream(inputStream()).use { it.readFully(header) }
+    val type = if (guest) byteArrayOf(2, 0, 62, 0) else byteArrayOf(3, 0, 0xb7.toByte(), 0)
+    return header.copyOfRange(0, 7).contentEquals(byteArrayOf(127, 69, 76, 70, 2, 1, 1)) &&
+        header.copyOfRange(16, 20).contentEquals(type)
 }

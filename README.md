@@ -1,42 +1,55 @@
-# EasyExe v0.2.1
+# EasyExe v0.2.2 · Fase 2.2
 
-Aplicativo Android em paisagem para organizar executáveis Windows. A v0.2.1 introduz um diagnóstico nativo de Linux ARM64. **EXECUTAR** em arquivos `.exe` ou `.msi` continua gerando eventos de simulação. Wine e tradutores não acompanham o APK.
+O EasyExe organiza executáveis Windows no Android em modo paisagem. O APK principal inclui o diagnóstico ARM64. O módulo experimental Box64 traduz um único programa Linux x86-64 incluído e assinado. **A execução de .exe e .msi continua simulada.** O 7-Zip para Windows ainda depende da futura integração do Wine.
 
-## Testar no Redmi Note 8 Pro
+## Baixar e instalar
 
-1. Abra **CONFIG**, role até **DIAGNÓSTICO LINUX ARM64** e confira a ABI, o estado do ELF e o espaço disponível. Você pode testar com a biblioteca vazia.
-2. Toque em **TESTAR ARM64**. O app inicia o executável incluído no APK, sem rede, root ou acesso à GPU. Durante a execução, **ENCERRAR** cancela o teste.
-3. Em **VER LOGS**, confira o evento de stdout `easyexe-probe/1 arm64-v8a`, o de stderr `easyexe-probe: stderr ok` e `exit=42`. Essa mensagem de stderr é intencional. A aprovação exige os três resultados do processo. Se o teste falhar, guarde os eventos da sessão antes de fechar o app.
-4. Em uma ABI incompatível, o comando fica desabilitado. Se houver componentes opcionais ou cache, a opção de limpeza em **CONFIG** preserva a biblioteca, os prefixos e o Workspace.
+1. Entre no GitHub com acesso ao repositório. Em [Actions → EasyExe Debug](https://github.com/miguelamorimsilva380-boop/EasyExe/actions/workflows/easyexe.yml), escolha uma execução bem-sucedida da branch `main`.
+2. Em **Artifacts**, baixe **EasyExe** e extraia `app-debug.apk`. Para testar x86-64, baixe também **EasyExe-Box64** e extraia `box64-debug.apk` **da mesma execução**.
+3. Instale o app principal (Android 8 ou superior) e, se desejar, o módulo (Android 10 ou superior, ARM64). O módulo aparece nos aplicativos das configurações do Android, sem ícone adicional no launcher. Execute os testes pelo EasyExe.
 
-Veja [arquitetura, pesquisa, dependências e limitações](docs/runtime.md) e o [experimento separado com Box64 em Linux](experiments/box64/README.md).
+A chave de depuração pode mudar entre execuções do GitHub Actions. Uma assinatura diferente pode impedir a atualização ou o reconhecimento do módulo. Preserve os seus arquivos antes de considerar uma reinstalação. Desinstalar o **EasyExe principal** apaga a biblioteca, os prefixos e o Workspace privados.
 
-## Baixar o APK pelo GitHub Actions
+## Testar no aparelho
 
-1. Entre no GitHub com uma conta que tenha acesso ao repositório e abra [Actions → EasyExe Debug](https://github.com/miguelamorimsilva380-boop/EasyExe/actions/workflows/easyexe.yml).
-2. Escolha uma execução concluída com sucesso na branch `main`. Confira o commit para identificar a versão.
-3. Em **Artifacts**, clique em **EasyExe**. Extraia o ZIP e abra `app-debug.apk` no Android 8.0 ou superior.
+1. Abra **CONFIG** e toque em **VERIFICAR**. Confira a ABI, o espaço livre e a situação dos componentes. Nenhuma importação é necessária. O aplicativo não exige root, QEMU, distribuição Linux ou driver gráfico específico.
+2. **TESTAR ARM64** deve produzir `easyexe-probe/1 arm64-v8a` em stdout, `easyexe-probe: stderr ok` em stderr e `exit=42`. A segunda mensagem é intencional.
+3. Em **BOX64 / LINUX x86-64**, toque em **PREPARAR BOX64**. A preparação verifica o módulo e registra seus hashes, sem copiar os binários.
+4. Toque em **TESTAR x86-64**. Procure em **LOGS** a linha `easyexe-x86_64/1`, o marcador `EasyExe: interpreter`, `exit=37` e `timeout=false`. O teste começa com o Dynarec desativado.
+5. Se o interpretador passar nesta sessão, **TESTAR DYNAREC** inicia um processo separado. Exige a mesma saída e o marcador `EasyExe: dispatch arm64`. Retorno ao interpretador, execução ambígua ou prazo excedido reprovam o teste. **ENCERRAR** cancela o processo.
+6. **EXPORTAR RELATÓRIO** grava até 4 KiB no documento escolhido. Inclui versão, modelo, Android, ABI, plataforma ou SoC, renderizador OpenGL ES, RAM, espaço livre e o último estado de cada teste com tempo, timeout e código de saída quando disponíveis. Omite identificadores, caminhos, arquivos, eventos da biblioteca e texto bruto dos processos. **LIMPAR** em LOGS apaga os resultados da sessão.
 
-Cada atualização da `main` inicia uma compilação. Para gerar um novo APK manualmente, abra o mesmo workflow, clique em **Run workflow**, selecione `main` e confirme. Essa opção requer acesso de escrita. O APK de depuração só é publicado após a compilação, os testes unitários e o Lint passarem.
+O instalador Android verifica o armazenamento dos APKs. Na compilação Debug local, o APK principal ocupou 9,37 MiB e o módulo 5,54 MiB. O módulo contém um tradutor de 22.486.704 bytes e um ELF de 736 bytes (21,45 MiB juntos). Reserve cerca de 40 MiB para o módulo e o teste, além do app principal. A preparação grava menos de 200 bytes de conteúdo e exige margem livre de 8 MiB. **LIMPAR DADOS OPCIONAIS** remove preparação e cache. **GERENCIAR MÓDULO** abre os detalhes do Android para desinstalar somente EasyExe Box64.
 
-## Compilar
+**Validação física pendente.** No Redmi Note 8 Pro com Android 10, no S21 FE e no tablet Samsung, confira a variante real no relatório. Repita o teste do interpretador e depois o Dynarec. Registre qualquer falha do instalador, carregador ou mapeamento de memória. Confirme que o diagnóstico ARM64 continua disponível após remover o módulo. Consulte [arquitetura, restrições e licenças](docs/runtime.md).
 
-Use JDK 17 e Android SDK 35 com Build Tools 35.0.0 e NDK lado a lado 28.2.13676358 (r28c). Abra a raiz no Android Studio ou indique o SDK por `ANDROID_HOME` ou pela propriedade `sdk.dir` de `local.properties`. O Gradle Wrapper acompanha o projeto.
+## Compilar e verificar
 
-```sh
-./gradlew :app:assembleDebug
-./gradlew :app:testDebugUnitTest :app:lintDebug
+Use o Gradle Wrapper com JDK 17, Android SDK 35, Build Tools 35.0.0 e NDK r28c (28.2.13676358). Configure `ANDROID_HOME` ou `sdk.dir` em `local.properties`. Para compilar somente o aplicativo, use `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`. No Windows use `gradlew.bat`. Os testes de interface usam Robolectric com API 35.
+
+Para compilar o módulo use Linux x86-64 com Bash, Python 3, CMake, Ninja, curl, patch, tar e sha256sum. A tarefa `:box64:assembleDebug` obtém o fonte por commit e confere seu hash. Para usar uma cópia local, defina `BOX64_ARCHIVE` com o caminho absoluto do mesmo tar.gz. O laboratório precisa ainda de qemu-user, e2fsprogs e unzip.
+
+```bash
+export PATH="/usr/sbin:$PATH"
+lab="$(mktemp -d)"
+bash experiments/box64/prepare-bionic.sh "$lab/bionic"
+./gradlew clean --max-workers=2 -PprobeQemu="$(command -v qemu-aarch64)" \
+  -Pbox64Sysroot="$lab/bionic" :app:assembleDebug :app:testDebugUnitTest \
+  :app:lintDebug :app:assembleDebugAndroidTest :box64:assembleDebug :box64:lintDebug
+bash experiments/box64/verify-apks.sh
 ```
 
-No Windows, use `gradlew.bat`. A primeira compilação baixa dependências. Os testes de interface usam a imagem Android 15 do Robolectric. O APK de depuração é gerado em `app/build/outputs/apk/debug/app-debug.apk`. Requer Android 8.0 (API 26) ou superior.
+Cada push na `main` ou **Run workflow** inicia a compilação. O [workflow](.github/workflows/easyexe.yml) verifica as assinaturas e o conteúdo antes de publicar. A suíte extrai os ELF dos APKs e usa QEMU em modo usuário no Linux com [Bionic do AOSP](experiments/box64/README.md). Sem os parâmetros de laboratório, os ensaios opcionais são ignorados. O APK de instrumentação é compilado no CI.
 
-O workflow usa QEMU no runner Linux e testa o ELF diretamente do APK. Para reproduzir em Linux com `qemu-user` instalado, execute na raiz do projeto
+Em um Android ARM64 conectado via ADB, o teste padrão é `./gradlew :app:connectedDebugAndroidTest`. Para incluir o módulo e o teste opcional de Dynarec em um aparelho de desenvolvimento, use o mesmo par de APKs locais.
 
-```sh
-./gradlew -PprobeQemu="$(command -v qemu-aarch64)" :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest
+```bash
+./gradlew :box64:installDebug
+./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.box64=true
+./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.box64Dynarec=true
 ```
 
-Sem o parâmetro `-PprobeQemu`, o teste de integração emulado é ignorado. O APK de instrumentação é separado do APK de uso normal. Para testar a instalação e as permissões reais em um Android ARM64 conectado via ADB, use `./gradlew :app:connectedDebugAndroidTest`. O workflow apenas compila esse teste instrumentado.
+Use um aparelho ou perfil de teste sem dados importantes. A instrumentação do Gradle pode remover o aplicativo ao terminar.
 
 ## Fluxo
 

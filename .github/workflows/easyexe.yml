@@ -26,21 +26,39 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "platform-tools" "ndk;28.2.13676358"
 
-      - name: Instalar QEMU para testar o ELF ARM64 do APK
+      - name: Preparar laboratório ARM64 com QEMU e Bionic do AOSP
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-user
+          sudo apt-get install -y --no-install-recommends qemu-user ninja-build e2fsprogs
           qemu-aarch64 --version
+          cmake --version
+          bash experiments/box64/prepare-bionic.sh "$RUNNER_TEMP/bionic"
 
       - name: Compilar APK Debug, executar testes unitários e Lint
         run: |
-          ./gradlew --no-daemon --stacktrace --continue -PprobeQemu="$(command -v qemu-aarch64)" \
-            :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest
-          grep -F 'QEMU AArch64:' app/build/test-results/testDebugUnitTest/TEST-dev.easyexe.RuntimeTest.xml
+          ./gradlew --no-daemon --stacktrace --continue --max-workers=2 clean \
+            -PprobeQemu="$(command -v qemu-aarch64)" -Pbox64Sysroot="$RUNNER_TEMP/bionic" \
+            :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest \
+            :box64:assembleDebug :box64:lintDebug
+
+      - name: Conferir assinatura, conteúdo e os três resultados emulados
+        run: |
+          bash experiments/box64/verify-apks.sh
+          tests=app/build/test-results/testDebugUnitTest/TEST-dev.easyexe
+          grep -F 'QEMU AArch64:' "$tests.RuntimeTest.xml"
+          grep -F 'QEMU Box64: dynarec=false' "$tests.Box64Test.xml"
+          grep -F 'QEMU Box64: dynarec=true' "$tests.Box64Test.xml"
 
       - name: Publicar APK Debug
         uses: actions/upload-artifact@v6
         with:
           name: EasyExe
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Publicar módulo Box64 removível
+        uses: actions/upload-artifact@v6
+        with:
+          name: EasyExe-Box64
+          path: box64/build/outputs/apk/debug/box64-debug.apk
           if-no-files-found: error

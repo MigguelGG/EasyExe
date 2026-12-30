@@ -1,5 +1,13 @@
 package dev.easyexe.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
+import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
+import dev.easyexe.service.runtime.Box64Package
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -186,8 +194,10 @@ private fun RuntimePanel(state: UiState, model: MainViewModel) {
             }
             Action("VER LOGS") { model.navigate(Tab.LOGS) }
         }
-        state.diagnostic?.let { Text(it, fontSize = 12.sp) }
         Text("O teste usa apenas o binário do APK. O código esperado é 42.", color = Muted, fontSize = 12.sp)
+        HorizontalDivider(color = Line)
+        Box64Panel(state, model)
+        state.diagnostic?.let { Text(it, fontSize = 12.sp) }
         HorizontalDivider(color = Line)
         Field("DEPENDÊNCIAS WINDOWS AUSENTES", runtime.missingForWindows.joinToString(" · "))
         Field("ESPAÇO LIVRE", "${runtime.freeBytes / (1024 * 1024)} MiB")
@@ -200,7 +210,7 @@ private fun RuntimePanel(state: UiState, model: MainViewModel) {
     if (confirmCleanup) AlertDialog(
         onDismissRequest = { confirmCleanup = false },
         title = { Text("Limpar dados do runtime?") },
-        text = { Text("Remove componentes opcionais e cache. Seus executáveis, prefixos e Workspace serão preservados.") },
+        text = { Text("Remove a preparação e o cache. O APK Box64, seus executáveis, prefixos e Workspace serão preservados.") },
         confirmButton = {
             TextButton(onClick = {
                 confirmCleanup = false
@@ -209,4 +219,56 @@ private fun RuntimePanel(state: UiState, model: MainViewModel) {
         },
         dismissButton = { TextButton(onClick = { confirmCleanup = false }) { Text("CANCELAR") } },
     )
+}
+
+@Composable
+private fun Box64Panel(state: UiState, model: MainViewModel) {
+    val runtime = state.runtime ?: return
+    val settings = rememberLauncherForActivityResult(StartActivityForResult()) { model.recheckModule() }
+    val save = rememberLauncherForActivityResult(CreateDocument("text/plain")) { uri ->
+        uri?.let(model::exportReport)
+    }
+    val box = runtime.box64
+    Text("BOX64 / LINUX x86-64 · EXPERIMENTAL", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+    val status = if (runtime.prepared) "preparado" else "aguarda preparação"
+    Text(box.issue ?: "v${box.version} · ELF e hashes verificados · $status",
+        color = Muted, fontSize = 12.sp)
+    if (!box.verified && runtime.device.supportsArm64) {
+        val space = if (runtime.freeBytes < 40L * 1024 * 1024) "Pouco espaço. " else ""
+        Text("${space}Reserve cerca de 40 MiB para o módulo, extração e diagnóstico.",
+            color = Muted, fontSize = 12.sp)
+    }
+    if (box.verified) {
+        Text("Interpretador · ${state.interpreter}\nDynarec · ${state.dynarec}", fontSize = 12.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!runtime.prepared) {
+                Action("PREPARAR BOX64", primary = true, enabled = !state.busy, onClick = model::prepareBox64)
+            } else {
+                Action("TESTAR x86-64", primary = true, enabled = !state.busy) { model.runBox64(false) }
+                Action("TESTAR DYNAREC", enabled = !state.busy && state.interpreterPassed && runtime.interpreterApproved) {
+                    model.runBox64(true)
+                }
+            }
+            Action("GERENCIAR MÓDULO", enabled = !state.busy) {
+                try {
+                    settings.launch(Intent(ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", Box64Package.ID, null)))
+                } catch (_: ActivityNotFoundException) {
+                    model.report("Abra EasyExe Box64 nas configurações do Android.", error = true)
+                }
+            }
+        }
+        Text("O interpretador precisa passar nesta sessão para liberar o Dynarec. Saída esperada 37.",
+            color = Muted, fontSize = 12.sp)
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Action("VERIFICAR", enabled = !state.busy, onClick = model::checkRuntime)
+        Action("EXPORTAR RELATÓRIO", enabled = !state.busy && state.canExport) {
+            try {
+                save.launch("EasyExe-diagnostico.txt")
+            } catch (_: ActivityNotFoundException) {
+                model.report("Seletor de documentos indisponível.", error = true)
+            }
+        }
+    }
 }

@@ -1,4 +1,4 @@
-// Linux x86-64, independent of libc. Only used by the external Box64 lab.
+// Linux x86-64, independent of libc. Used by both the host lab and the signed Android module.
     .section .rodata
 msg:
     .ascii "easyexe-x86_64/1\n"

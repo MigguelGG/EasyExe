@@ -12,7 +12,11 @@ import dev.easyexe.data.Profile
 import dev.easyexe.data.Target
 import dev.easyexe.data.TargetRepository
 import dev.easyexe.service.MockRunner
+import dev.easyexe.service.runtime.Diagnostics
+import dev.easyexe.service.runtime.Hardware
+import dev.easyexe.service.runtime.Measurement
 import dev.easyexe.service.runtime.RuntimeReport
+import dev.easyexe.service.runtime.TestMode
 import dev.easyexe.service.runtime.androidRuntime
 import dev.easyexe.util.HomeShortcuts
 import dev.easyexe.util.documentName
@@ -41,6 +45,10 @@ data class UiState(
     val runtime: RuntimeReport? = null,
     val probeRunning: Boolean = false,
     val diagnostic: String? = null,
+    val interpreter: String = "sem teste",
+    val dynarec: String = "sem teste",
+    val canExport: Boolean = false,
+    val interpreterPassed: Boolean = false,
 ) {
     val selected: Target? get() = library.targets.find { it.id == selectedId }
 }
@@ -49,6 +57,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val repository = TargetRepository(app.filesDir)
     private val runner = MockRunner()
     private val runtime by lazy { androidRuntime(app) }
+    private val diagnostics = Diagnostics()
     private var probeJob: Job? = null
     private val mutableState = MutableStateFlow(UiState())
     val state = mutableState.asStateFlow()
@@ -72,6 +81,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun refreshRuntime() {
         try {
             val snapshot = withContext(Dispatchers.IO) { runtime.inspect() }
+            if (!snapshot.prepared && current.runtime?.prepared == true) {
+                diagnostics.resetBox64()
+                updateMeasurements()
+                current = current.copy(diagnostic = null)
+            }
             current = current.copy(runtime = snapshot)
         } catch (e: CancellationException) {
             throw e
@@ -81,33 +95,95 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun runProbe() = perform {
+    private fun updateMeasurements() {
+        val states = diagnostics.states()
+        current = current.copy(
+            interpreter = states.getValue(TestMode.INTERPRETER),
+            interpreterPassed = diagnostics.interpreterPassed,
+            dynarec = states.getValue(TestMode.DYNAREC),
+        )
+    }
+
+    private suspend fun logDevice() {
+        refreshRuntime()
+        val snapshot = checkNotNull(current.runtime) { "Runtime indisponível." }
+        val info = withContext(Dispatchers.IO) { Hardware.read(getApplication()) }
+        diagnostics.deviceLines(info, snapshot).forEach { record(Event("[Sistema] $it")) }
+        current = current.copy(canExport = true)
+    }
+
+    fun checkRuntime() = perform {
+        logDevice()
+        val snapshot = checkNotNull(current.runtime)
+        record(Event("[Box64] ${snapshot.box64.issue ?: "Arquivos verificados"}"))
+        record(Event("[Box64] Interpretador · ${current.interpreter} / Dynarec · ${current.dynarec}"))
+    }
+
+    fun prepareBox64() = perform {
+        try {
+            runtime.prepareBox64()
+            diagnostics.resetBox64()
+            updateMeasurements()
+            current = current.copy(diagnostic = null)
+            report("Box64 preparado. Teste o interpretador.")
+        } finally {
+            refreshRuntime()
+        }
+    }
+
+    fun runProbe() = runDiagnostic(TestMode.ARM64)
+    fun runBox64(dynarec: Boolean) =
+        runDiagnostic(if (dynarec) TestMode.DYNAREC else TestMode.INTERPRETER)
+
+    private fun runDiagnostic(mode: TestMode) = perform {
         probeJob = currentCoroutineContext().job
         current = current.copy(probeRunning = true, diagnostic = null)
-        record(Event("[ARM64] Iniciando diagnóstico nativo."))
+        record(Event("[${mode.label}] Iniciando diagnóstico."))
         try {
-            val result = runtime.runProbe()
+            logDevice()
+            val result = when (mode) {
+                TestMode.ARM64 -> runtime.runProbe()
+                else -> runtime.runBox64(dynarec = mode == TestMode.DYNAREC)
+            }
+            diagnostics.record(mode, Measurement(result))
             result.events.forEach(::record)
             current = current.copy(diagnostic = result.summary)
         } catch (cancelled: CancellationException) {
+            diagnostics.record(mode, Measurement(Measurement.Status.CANCELLED))
             current = current.copy(diagnostic = "Teste cancelado.")
-            record(Event("[ARM64] Teste cancelado."))
+            record(Event("[${mode.label}] Teste cancelado."))
             throw cancelled
         } catch (e: Exception) {
-            val message = "[ARM64] ${e.message ?: "Falha no diagnóstico."}"
+            diagnostics.record(mode, Measurement(Measurement.Status.ERROR))
+            val message = "[${mode.label}] ${e.message ?: "Falha no diagnóstico."}"
             current = current.copy(diagnostic = message)
             report(message, error = true)
         } finally {
             probeJob = null
             current = current.copy(probeRunning = false)
+            updateMeasurements()
+            withContext(kotlinx.coroutines.NonCancellable) { refreshRuntime() }
         }
+    }
+
+    fun exportReport(uri: Uri) = perform {
         refreshRuntime()
+        val bytes = diagnostics.export(checkNotNull(current.runtime))
+        withContext(Dispatchers.IO) {
+            val resolver = getApplication<Application>().contentResolver
+            val stream = resolver.openOutputStream(uri, "wt") ?: throw IOException("Falha ao salvar relatório.")
+            stream.use { it.write(bytes) }
+        }
+        report("Relatório técnico exportado · ${bytes.size} bytes")
     }
 
     fun stopProbe() { probeJob?.cancel() }
 
     fun clearRuntimeData() = perform {
         runtime.clearOptionalData()
+        diagnostics.resetBox64()
+        updateMeasurements()
+        current = current.copy(diagnostic = null)
         refreshRuntime()
         report("Cache e componentes opcionais removidos.")
     }
@@ -130,7 +206,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun navigate(tab: Tab) { current = current.copy(tab = tab) }
+    fun navigate(tab: Tab) {
+        current = current.copy(tab = tab)
+        if (tab == Tab.CONFIG) recheckModule()
+    }
+
+    fun recheckModule() {
+        if (current.tab == Tab.CONFIG && current.ready) perform { refreshRuntime() }
+    }
 
     fun select(id: String) { current = current.copy(selectedId = id) }
 
@@ -194,7 +277,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refreshRuntime()
     }
 
-    fun clearLogs() { current = current.copy(events = emptyList()) }
+    fun clearLogs() {
+        diagnostics.clear()
+        updateMeasurements()
+        current = current.copy(events = emptyList(), canExport = false, diagnostic = null)
+    }
 
     fun report(message: String, error: Boolean = false) {
         record(Event(message, error = error))

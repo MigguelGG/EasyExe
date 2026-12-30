@@ -20,5 +20,31 @@ internal fun androidRuntime(context: Context): RuntimeManager {
         File(app.noBackupFilesDir, "runtime-components"),
         File(app.cacheDir, "runtime"),
     )
-    return RuntimeManager(device, catalog, storage)
+    return RuntimeManager(device, catalog, storage) { app.installedBox64() }
+}
+
+/** Signature check precedes reading the companion. No class loader or package code is imported. */
+@Suppress("DEPRECATION")
+private fun Context.installedBox64(): Box64Package {
+    check(Build.VERSION.SDK_INT >= 29) { "Requer Android 10 ou superior." }
+    val manager = packageManager
+    val info = try {
+        manager.getApplicationInfo(Box64Package.ID, 0)
+    } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
+        error("Módulo ausente. Instale EasyExe Box64 da mesma compilação.")
+    }
+    check(info.enabled) { "Módulo desativado no Android." }
+    check(manager.checkSignatures(packageName, info.packageName) ==
+        android.content.pm.PackageManager.SIGNATURE_MATCH) {
+        "Assinatura incompatível. Use os dois APKs da mesma compilação."
+    }
+    check(File("/system/bin/linker64").canExecute()) { "Carregador Android ARM64 indisponível." }
+    val directory = checkNotNull(info.nativeLibraryDir) { "Diretório nativo ausente." }
+    val properties = Properties()
+    java.util.zip.ZipFile(info.sourceDir).use { apk ->
+        val entry = checkNotNull(apk.getEntry("assets/box64.properties")) { "Manifesto Box64 ausente." }
+        check(entry.size in 1L..1024L) { "Manifesto Box64 inválido." }
+        apk.getInputStream(entry).use { properties.load(it) }
+    }
+    return Box64Package(File(directory), properties)
 }

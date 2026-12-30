@@ -15,8 +15,8 @@ android {
         applicationId = "dev.easyexe"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.1"
+        versionCode = 3
+        versionName = "0.2.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     testOptions { unitTests.isIncludeAndroidResources = true }
@@ -111,4 +111,17 @@ dependencies {
     testImplementation("org.json:json:20250107")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
+}
+
+// Optional end-to-end test of the companion installed files under QEMU + AOSP Bionic.
+providers.gradleProperty("box64Sysroot").orNull?.let { sysroot ->
+    require(providers.gradleProperty("probeQemu").isPresent) { "Informe -PprobeQemu também." }
+    tasks.withType<Test>().matching { it.name == "testDebugUnitTest" }.configureEach {
+        dependsOn(":box64:assembleDebug")
+        val apk = rootProject.file("box64/build/outputs/apk/debug/box64-debug.apk")
+        inputs.file(apk)
+        inputs.dir(sysroot)
+        systemProperty("box64.apk", apk.absolutePath)
+        systemProperty("box64.sysroot", file(sysroot).absolutePath)
+    }
 }

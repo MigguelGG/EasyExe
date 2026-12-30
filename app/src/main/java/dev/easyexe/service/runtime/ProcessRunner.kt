@@ -16,6 +16,7 @@ internal data class ProcessResult(
     val stderr: String,
     val exitCode: Int,
     val timedOut: Boolean,
+    val elapsedMs: Long = 0,
 )
 
 /** One direct child per session. Only the backend supplies the argument vector. */
@@ -23,15 +24,20 @@ internal class ProcessRunner(
     private val timeoutMs: Long = 5_000,
     private val start: (ProcessBuilder) -> Process = { it.start() },
 ) {
-    suspend fun run(command: List<String>, directory: File): ProcessResult = withContext(Dispatchers.IO) {
+    suspend fun run(
+        command: List<String>, directory: File, variables: Map<String, String> = emptyMap(),
+    ): ProcessResult = withContext(Dispatchers.IO) {
         val builder = ProcessBuilder(command).directory(directory)
         builder.environment().apply {
             clear()
             put("HOME", directory.absolutePath)
             put("TMPDIR", directory.absolutePath)
             put("LANG", "C")
+            require(variables.keys.all { it.startsWith("BOX64_") })
+            putAll(variables)
         }
         ensureActive()
+        val began = System.nanoTime()
         val child = try {
             start(builder)
         } catch (e: IOException) {
@@ -41,7 +47,6 @@ internal class ProcessRunner(
             child.outputStream.close()
             val out = async(Dispatchers.IO) { child.inputStream.capture() }
             val err = async(Dispatchers.IO) { child.errorStream.capture() }
-            val began = System.nanoTime()
             var timedOut = false
             while (!child.waitFor(50, TimeUnit.MILLISECONDS)) {
                 currentCoroutineContext().ensureActive()
@@ -51,7 +56,8 @@ internal class ProcessRunner(
                     break
                 }
             }
-            ProcessResult(out.await(), err.await(), child.exitValue(), timedOut)
+            val elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - began)
+            ProcessResult(out.await(), err.await(), child.exitValue(), timedOut, elapsed)
         } finally {
             if (child.isAlive) stop(child)
             child.inputStream.close()

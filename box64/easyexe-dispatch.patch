@@ -1,0 +1,35 @@
+--- a/src/dynarec/dynarec.c
++++ b/src/dynarec/dynarec.c
+@@ -2,2 +2,3 @@
+ #include <stdlib.h>
++#include <unistd.h>
+ #include <errno.h>
+@@ -258,5 +259,12 @@
+             R_RIP = (uintptr_t)getAlternate((void*)R_RIP);
+-        if(!BOX64ENV(dynarec) || !use_dynarec)
++        if(!BOX64ENV(dynarec) || !use_dynarec) {
++            static const char mode[] = "EasyExe: interpreter\n";
++            if(!BOX64ENV(dynarec))
++                (void)write(2, mode, sizeof(mode)-1);
++            else {
++                static const char fallback[] = "EasyExe: fallback\n";
++                (void)write(2, fallback, sizeof(fallback)-1);
++            }
+             Run(emu, 0);
+-        else {
++        } else {
+             int newis32bits = (emu->segs[_CS]==0x23);
+@@ -296,2 +304,4 @@
+                     emu->test.clean = 0;
++                static const char fallback[] = "EasyExe: fallback\n";
++                (void)write(2, fallback, sizeof(fallback)-1);
+                 Run(emu, 1);
+@@ -314,4 +324,7 @@
+                     skip = 1;
+-                } else
++                } else {
++                    static const char mode[] = "EasyExe: dispatch arm64\n";
++                    (void)write(2, mode, sizeof(mode)-1);
+                     native_prolog(emu, jblock);
++                }
+             }

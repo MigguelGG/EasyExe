@@ -1,0 +1,151 @@
+package dev.easyexe
+
+import dev.easyexe.service.runtime.*
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.io.RandomAccessFile
+import java.util.Properties
+import java.util.zip.ZipFile
+
+class Box64Test {
+    @get:Rule val folder = TemporaryFolder()
+    private val guest = ProcessResult("easyexe-x86_64/1\n", "", exitCode = 37, timedOut = false)
+    private val interpreter = Box64Probe(dynarec = false)
+    private val dynarec = Box64Probe(dynarec = true)
+    private val interpreted = guest.copy(stderr = "EasyExe: interpreter\n")
+    private val dispatched = guest.copy(stderr = "EasyExe: dispatch arm64\n")
+    private val modes = listOf(interpreter to interpreted, dynarec to dispatched)
+
+    @Test fun bothModesRequireExactGuestOutputAndExitStatus() {
+        for ((probe, result) in modes) {
+            assertTrue(probe.accepts(result))
+            assertFalse(probe.accepts(result.copy(timedOut = true)))
+            assertFalse(probe.accepts(result.copy(exitCode = 0)))
+            assertFalse(probe.accepts(result.copy(stdout = "", stderr = result.stderr + result.stdout)))
+            for (unexpected in listOf(
+                "easyexe-x86_64/2\n", result.stdout.trimEnd(), result.stdout + "\n",
+                "Box64\n" + result.stdout, result.stdout + result.stdout,
+            )) {
+                assertFalse(unexpected, probe.accepts(result.copy(stdout = unexpected)))
+            }
+        }
+    }
+
+    @Test fun eachModeRequiresItsOwnUnambiguousMarkerOnStderr() {
+        assertFalse(dynarec.accepts(interpreted))
+        assertFalse(interpreter.accepts(dispatched))
+        for ((probe, result) in modes) {
+            assertFalse(probe.accepts(guest))
+            assertFalse(probe.accepts(guest.copy(stderr = result.stderr + "EasyExe: fallback\n")))
+            assertFalse(probe.accepts(guest.copy(stderr = result.stderr + " [truncado]")))
+            assertFalse(probe.accepts(guest.copy(stderr = interpreted.stderr + dispatched.stderr)))
+            assertFalse(probe.accepts(guest.copy(stderr = "warning: " + result.stderr)))
+            assertFalse(probe.accepts(guest.copy(stderr = result.stderr.trimEnd() + " disabled\n")))
+            assertTrue(probe.accepts(guest.copy(stderr = "[BOX64] warning\n" + result.stderr)))
+        }
+    }
+
+    @Test fun dynarecBannerAndBlockCreationDoNotProveDispatch() {
+        for (banner in listOf(
+            "BOX64_DYNAREC=1\n",
+            "Box64 with Dynarec v0.4.3\n",
+            "[BOX64] Dynarec for ARM64, with extension: ASIMD AES CRC32\n",
+            "[BOX64] 8439| --- DynaRec Block 0x7f0a400501f8 created @0x401000:0x401030\n",
+            "Dynarec disabled, using interpreter\n",
+        )) {
+            assertFalse(banner, dynarec.accepts(guest.copy(stderr = banner)))
+        }
+    }
+
+    private val engine get() = File(folder.root, Component.BOX64.filename)
+    private val guestFile get() = File(folder.root, "libeasyexe_x64.so")
+
+    private fun runtimeFromApk(runner: ProcessRunner): RuntimeManager {
+        val path = System.getProperty("box64.apk")
+        assumeTrue("Informe o APK do módulo Box64", path != null)
+        val props = Properties()
+        ZipFile(path).use { apk ->
+            fun entry(name: String) = checkNotNull(apk.getEntry(name)) { "Ausente no APK: $name" }
+            apk.getInputStream(entry("assets/box64.properties")).use { props.load(it) }
+            for (file in listOf(engine, guestFile)) {
+                apk.getInputStream(entry("lib/arm64-v8a/${file.name}")).use { input ->
+                    file.outputStream().use { input.copyTo(it) }
+                }
+                assertTrue(file.setExecutable(true))
+            }
+        }
+        assertEquals("0.4.4", props.getProperty("version"))
+        assertEquals(props.getProperty("sha256"), engine.inputStream().use { it.digest() })
+        assertEquals(props.getProperty("guestSha256"), guestFile.inputStream().use { it.digest() })
+        val arm = Device(listOf("arm64-v8a"), true)
+        val catalog = NativeCatalog(folder.newFolder("app"), arm) { emptyMap() }
+        val storage = RuntimeStorage(File(folder.root, "components"), File(folder.root, "cache"))
+        return RuntimeManager(arm, catalog, storage, runner) { Box64Package(folder.root, props) }
+    }
+
+    @Test fun companionMustBePreparedAndBothBinariesIntactBeforeLaunch() = runBlocking {
+        val runtime = runtimeFromApk(ProcessRunner { throw AssertionError("Lançamento indevido") })
+        val installed = runtime.inspect()
+        assertTrue(installed.toString(), installed.box64.verified)
+        assertFalse(installed.prepared)
+        expectRefusal { runtime.runBox64(dynarec = false) }
+        runtime.prepareBox64()
+        assertTrue(runtime.inspect().prepared)
+        expectRefusal { runtime.runBox64(dynarec = true) }
+        for (file in listOf(guestFile, engine)) {
+            RandomAccessFile(file, "rw").use { binary ->
+                val offset = binary.length() - 1
+                binary.seek(offset)
+                val original = binary.readUnsignedByte()
+                binary.seek(offset)
+                binary.writeByte(original xor 1)
+                assertFalse(file.name, runtime.inspect().box64.verified)
+                expectRefusal { runtime.runBox64(dynarec = false) }
+                binary.seek(offset)
+                binary.writeByte(original)
+            }
+        }
+        runtime.clearOptionalData()
+        val cleared = runtime.inspect()
+        assertTrue(cleared.toString(), cleared.box64.verified)
+        assertFalse(cleared.prepared)
+    }
+
+    @Test fun realCompanionUnderQemu() = runBlocking {
+        val sysroot = System.getProperty("box64.sysroot")
+        assumeTrue("Informe o sysroot Android para o QEMU", sysroot != null)
+        val qemu = requireNotNull(System.getProperty("probe.qemu"))
+        val runner = ProcessRunner(15_000) { builder ->
+            val prefix = listOf(qemu, "-L", sysroot, "-E", "LD_LIBRARY_PATH=$sysroot/system/lib64")
+            builder.command(prefix + builder.command())
+            builder.start()
+        }
+        val runtime = runtimeFromApk(runner)
+        runtime.prepareBox64()
+        for (enabled in listOf(false, true)) {
+            val result = runtime.runBox64(dynarec = enabled)
+            println("QEMU Box64: dynarec=$enabled ${result.events}")
+            assertTrue(result.events.toString(), result.passed)
+            assertEquals(37, result.events.last().exitCode)
+            assertTrue(result.events.any { it.message.endsWith("easyexe-x86_64/1") })
+        }
+        guestFile.appendBytes(byteArrayOf(1))
+        expectRefusal { runtime.runBox64(dynarec = true) }
+        runtime.clearOptionalData()
+        assertFalse(runtime.inspect().prepared)
+    }
+
+    private suspend fun expectRefusal(block: suspend () -> Unit) {
+        try {
+            block()
+            fail("A execução deveria ter sido recusada")
+        } catch (_: IllegalStateException) {
+            // Validation must stop execution before ProcessRunner starts a child.
+        }
+    }
+}

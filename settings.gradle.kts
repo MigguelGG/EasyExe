@@ -25,4 +25,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "EasyExe"
-include(":app")
+include(":app", ":box64")

@@ -33,10 +33,15 @@ internal class RuntimeStorage(
 
     // The caller supplies metadata from a trusted catalog and a streaming source.
     // Never unpack executables here or copy these files into individual prefixes.
+    fun contains(pack: DataPack): Boolean {
+        val file = File(shared, pack.name)
+        return file.isFile && file.length() == pack.bytes &&
+            file.inputStream().use { it.digest() } == pack.sha256
+    }
+
     fun installData(pack: DataPack, open: () -> InputStream): File {
         val target = File(shared, pack.name)
-        if (target.isFile && target.length() == pack.bytes &&
-            target.inputStream().use { it.digest() } == pack.sha256) return target
+        if (contains(pack)) return target
         check(freeBytes() - reserve >= pack.bytes) { "Espaço insuficiente para ${pack.name}." }
         Files.createDirectories(shared.toPath())
         val temp = File.createTempFile("pack-", ".part", shared)

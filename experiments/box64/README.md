@@ -1,8 +1,16 @@
-# Experiência Linux com Box64
+# Laboratórios do Box64
+
+## Android com Bionic
+
+O [procedimento principal](../../README.md#compilar-e-verificar) usa o [Box64 0.4.4](../../box64/build-box64.sh) e o ELF montado a partir de [probe-x86_64.S](probe-x86_64.S). O [teste JVM](../../app/src/test/java/dev/easyexe/Box64Test.kt) relê esses dois arquivos do APK, confere os hashes e exercita o mesmo RuntimeManager. Só o teste prefixa a chamada com QEMU e fornece o diretório das bibliotecas Android.
+
+O [script de preparação](prepare-bionic.sh) verifica o digest do [APEX ARM64 do AOSP Android 14](https://android.googlesource.com/platform/prebuilts/runtime/+/98857cec0a64b4524a3d1acfa9848dd7a8f3487b) e extrai linker64, libc, libdl e libm com debugfs em modo de leitura. O host não reproduz o Android completo. A ausência de /linkerconfig/ld.config.txt pode gerar avisos. Os testes exigem o marcador correto mesmo na presença de avisos. Nenhum desses arquivos do AOSP acompanha os APKs.
+
+## Ensaio anterior com Debian e glibc
 
 O teste opcional usa o mesmo `ProcessRunner` do app. Em uma máquina x86-64, o QEMU emula o processo ARM64 do Box64, que interpreta o pequeno ELF Linux x86-64 escrito neste diretório. O teste valida a linha `easyexe-x86_64/1`, a saída 37 e a ausência de timeout. Ele não mede desempenho.
 
-O adaptador só é compilado na suíte JVM quando se informa `-Pbox64Lab`. Nenhum arquivo deste diretório, do Box64 ou da glibc entra no APK. O teste não depende de binfmt_misc, de root nem de instalação de pacotes globais.
+O adaptador só é compilado na suíte JVM quando se informa `-Pbox64Lab`. Apenas o código do programa de teste é compartilhado. Os pacotes Debian e este adaptador ficam fora dos APKs. O teste não depende de binfmt_misc, de root nem de instalação de pacotes globais.
 
 ## Reprodução
 

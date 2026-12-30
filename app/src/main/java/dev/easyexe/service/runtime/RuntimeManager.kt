@@ -7,37 +7,70 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.InputStream
 
-/** A backend defines its prerequisites and protocol. It never receives a shell command from the UI. */
+/** Each backend defines its protocol. Commands are built from verified packages only. */
 internal interface RuntimeBackend {
-    val requires: Set<Component>
-    fun command(catalog: NativeCatalog): List<String>
+    val label: String
+    val environment: Map<String, String> get() = emptyMap()
     fun accepts(result: ProcessResult): Boolean
 }
 
 internal object Arm64Probe : RuntimeBackend {
     const val version = "1"
-    override val requires = setOf(Component.PROBE)
-    override fun command(catalog: NativeCatalog) = listOf(catalog.file(Component.PROBE).absolutePath)
+    override val label = "ARM64"
     override fun accepts(result: ProcessResult) = !result.timedOut && result.exitCode == 42 &&
         result.stdout == "easyexe-probe/$version arm64-v8a\n" &&
         result.stderr == "easyexe-probe: stderr ok\n"
 }
 
-data class ProbeResult(val passed: Boolean, val summary: String, val events: List<Event>)
+internal data class ProbeResult(
+    val passed: Boolean,
+    val summary: String,
+    val events: List<Event>,
+    val process: ProcessResult,
+)
 
 internal class RuntimeManager(
     private val device: Device,
     private val catalog: NativeCatalog,
     private val storage: RuntimeStorage,
     private val runner: ProcessRunner = ProcessRunner(),
+    private val discoverBox64: () -> Box64Package = { error("Módulo ausente.") },
 ) {
     private val mutex = Mutex()
+    private var interpreted: DataPack? = null
 
-    suspend fun inspect(): RuntimeReport = withContext(Dispatchers.IO) {
-        RuntimeReport(device, catalog.inspect(), storage.freeBytes(), storage.hasRemovableFiles())
+    private fun verifiedModule(): Box64Package {
+        check(device.supportsArm64) { "Box64 requer Android ARM64." }
+        return discoverBox64().also { it.verify() }
+    }
+
+    suspend fun inspect(): RuntimeReport = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            var prepared = false
+            val box64 = try {
+                val module = verifiedModule()
+                prepared = storage.contains(module.stamp)
+                if (!prepared || interpreted != module.stamp) interpreted = null
+                ComponentStatus(Box64Package.VERSION)
+            } catch (e: Exception) {
+                interpreted = null
+                ComponentStatus(issue = e.message ?: "Módulo indisponível.")
+            }
+            RuntimeReport(device, catalog.inspect() + (Component.BOX64 to box64),
+                storage.freeBytes(), storage.hasRemovableFiles(), prepared, interpreted != null)
+        }
+    }
+
+    suspend fun prepareBox64() = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            interpreted = null
+            verifiedModule().prepare(storage)
+            Unit
+        }
     }
 
     suspend fun clearOptionalData() = mutex.withLock {
+        interpreted = null
         withContext(Dispatchers.IO) { storage.clearOptionalData() }
     }
 
@@ -45,35 +78,45 @@ internal class RuntimeManager(
         withContext(Dispatchers.IO) { storage.installData(pack, open) }
     }
 
-    private suspend fun execute(backend: RuntimeBackend): ProcessResult = mutex.withLock {
+    suspend fun runProbe(): ProbeResult = mutex.withLock {
         withContext(Dispatchers.IO) {
-            val components = catalog.inspect()
-            backend.requires.forEach { kind ->
-                val status = components.getValue(kind)
-                check(status.verified) { "${kind.label}: ${status.issue}" }
-            }
-            runner.run(backend.command(catalog), storage.startSession())
+            val status = catalog.inspect().getValue(Component.PROBE)
+            check(status.verified) { "ARM64: ${status.issue}" }
+            execute(Arm64Probe, listOf(catalog.file(Component.PROBE).absolutePath))
         }
     }
 
-    suspend fun runProbe(): ProbeResult {
-        val result = execute(Arm64Probe)
-        val passed = Arm64Probe.accepts(result)
-        val summary = when {
-            result.timedOut -> "ARM64 · Tempo limite excedido"
-            passed -> "ARM64 · Teste aprovado"
-            else -> "ARM64 · Saída inesperada"
+    suspend fun runBox64(dynarec: Boolean): ProbeResult = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            if (!dynarec) interpreted = null
+            val module = verifiedModule()
+            check(storage.contains(module.stamp)) { "Prepare o módulo Box64 primeiro." }
+            check(!dynarec || interpreted == module.stamp) { "Valide o interpretador nesta sessão." }
+            val result = execute(Box64Probe(dynarec), module.command())
+            if (!dynarec && result.passed) interpreted = module.stamp
+            result
         }
+    }
+
+    private suspend fun execute(backend: RuntimeBackend, command: List<String>): ProbeResult {
+        val result = runner.run(command, storage.startSession(), backend.environment)
+        val passed = backend.accepts(result)
+        val status = when {
+            result.timedOut -> "Tempo limite excedido"
+            passed -> "Teste aprovado"
+            else -> "Saída ou modo não confirmado"
+        }
+        val summary = "${backend.label} · $status · ${result.elapsedMs} ms · timeout=${result.timedOut}"
         val events = buildList {
             fun stream(channel: String, value: String) {
-                value.trimEnd().lineSequence().filter { it.isNotEmpty() }.take(10).forEach {
-                    add(Event("[ARM64][$channel] $it", error = !passed && channel == "stderr"))
+                value.trimEnd().lineSequence().filter { it.isNotEmpty() }.take(16).forEach {
+                    add(Event("[${backend.label}][$channel] $it", error = !passed && channel == "stderr"))
                 }
             }
             stream("stdout", result.stdout)
             stream("stderr", result.stderr)
             add(Event(summary, exitCode = result.exitCode, error = !passed))
         }
-        return ProbeResult(passed, "$summary · exit=${result.exitCode}", events)
+        return ProbeResult(passed, "$summary · exit=${result.exitCode}", events, result)
     }
 }
