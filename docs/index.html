@@ -22,6 +22,20 @@
       <p>Histórico técnico do EasyExe, em ordem decrescente. As versões abaixo são versões do código-fonte registradas no Gradle, não necessariamente releases públicas.</p>
       <p>Referência: <a href="https://github.com/MigguelGG/EasyExe/commits/main/">histórico da main</a>. As evidências em laboratório e em aparelho físico são registradas separadamente.</p>
 
+      <article id="v0-2-5" aria-labelledby="v0-2-5-title">
+        <h2 id="v0-2-5-title">0.2.5</h2>
+        <p class="meta"><time datetime="2026-12-30">2026-12-30</time> / <a href="https://github.com/MigguelGG/EasyExe/commit/ff5e338b879dcf6d90c15ee094f06b7b22b1c426">ff5e338</a> / Servidor e prefixo Wine</p>
+        <h3>Adicionado</h3>
+        <p>Diagnósticos do wineserver e do prefixo isolado com registro persistente e remoção independente em CONFIG.</p>
+        <h3>Corrigido</h3>
+        <p>Adaptações de locale, memória e diretórios do Wine na Bionic. A captura de saída agora evita a espera indefinida por canais herdados.</p>
+        <h3>Experimental</h3>
+        <p>Em QEMU ARM64 e Bionic, o servidor encerrou com 0 e o wineboot com 53. O prefixo ficou parcial. Um PE x64 próprio retornou 47 com DLLs extras em laboratório. No controle Linux x64 com Wine completo, uma chave do registro persistiu após o reinício do servidor.</p>
+        <h3>Pendente</h3>
+        <p>Completar o wineboot e testar em Android físico. O app ainda simula EXE e MSI importados. A interface gráfica Windows e o 7-Zip seguem pendentes.</p>
+        <p>Consulte o <a href="https://github.com/MigguelGG/EasyExe/blob/ff5e338b879dcf6d90c15ee094f06b7b22b1c426/docs/wineserver.md">relatório de laboratório</a> e o <a href="https://github.com/MigguelGG/EasyExe/blob/ff5e338b879dcf6d90c15ee094f06b7b22b1c426/experiments/wine/ping.c">programa de console</a>.</p>
+      </article>
+
       <article id="v0-2-4" aria-labelledby="v0-2-4-title">
         <h2 id="v0-2-4-title">0.2.4</h2>
         <p class="meta"><time datetime="2026-12-30">2026-12-30</time> / <a href="https://github.com/MigguelGG/EasyExe/commit/465eddfcb0e688745cbe999628ebfb3e1ef4201c">465eddf</a> / Wine Lab</p>
@@ -127,9 +141,9 @@
       <h1 id="roadmap-title">Roadmap</h1>
       <p>Trabalho pendente descrito no repositório. Sem estimativa ou garantia de compatibilidade.</p>
       <ol>
-        <li><strong>Prefixo Wine:</strong> resolver reexecução do loader, problemas GLIBC/Bionic, locale, gerenciamento de processos e comunicação com wineserver.</li>
+        <li><strong>Prefixo Wine:</strong> concluir o wineboot, validar a reexecução do carregador e o ciclo do servidor no Android.</li>
         <li><strong>Android físico:</strong> validar os módulos da mesma compilação, incluindo Unix e Wine, com relatórios exportados e sem extrapolar resultados de QEMU.</li>
-        <li><strong>Primeiro programa Windows:</strong> testar um aplicativo pequeno e apresentar a janela no Android; 7-Zip Windows x64 continua sendo o alvo.</li>
+        <li><strong>Primeiro programa Windows:</strong> integrar o teste de console ao Android e apresentar a janela de um aplicativo leve; 7-Zip Windows x64 continua sendo o alvo.</li>
         <li><strong>Gráficos:</strong> testar apresentação 2D e capacidades reais dos drivers, com pesquisa sobre opções Adreno e Mali. Nenhuma GPU homologada para o Wine.</li>
         <li><strong>Publicação:</strong> validar assinatura persistente, rascunho de Release, somas e consulta a uma Release pública.</li>
         <li><strong>DevEasy:</strong> investigar módulos imutáveis compartilhados e ambiente de desenvolvimento, sem prometer instalação ou downloads ainda não implementados.</li>
