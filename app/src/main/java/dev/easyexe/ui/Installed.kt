@@ -89,6 +89,7 @@ private fun TargetRow(item: Target, selected: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun Details(item: Target, busy: Boolean, model: MainViewModel) {
+    var confirmConsole by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     Column(
@@ -101,6 +102,9 @@ private fun Details(item: Target, busy: Boolean, model: MainViewModel) {
             Action("ATALHO NA HOME", Modifier.weight(1f), enabled = !busy) { model.pin(item) }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (item.path.endsWith(".exe")) {
+                Action("CONSOLE X64", Modifier.weight(1f), enabled = !busy) { confirmConsole = true }
+            }
             Action("VER LOGS", Modifier.weight(1f), enabled = !busy) { model.navigate(Tab.LOGS) }
             Action("DELETAR", Modifier.weight(1f), danger = true, enabled = !busy) { deleting = true }
         }
@@ -111,12 +115,29 @@ private fun Details(item: Target, busy: Boolean, model: MainViewModel) {
                 Field("PERFIL / ARQUITETURA", "${item.profile} · ${item.architecture.label}")
                 Field("PREFIXO", item.prefix)
                 Field("ID", item.id)
-                Field("RUNTIME", "INDISPONÍVEL · EXECUÇÃO SIMULADA")
+                Field("RUNTIME", "EXECUTAR · simulação / CONSOLE X64 · Wine experimental")
             }
         }
         HorizontalDivider(color = Line)
 
     }
+    if (confirmConsole) AlertDialog(
+        onDismissRequest = { confirmConsole = false },
+        title = { Text("Executar código Windows real?") },
+        text = {
+            Text("${item.name}\n\nSomente console x64, sem teclado ou janelas. Em CONFIG, prepare o Box64 e teste o interpretador. " +
+                "O programa usa as permissões do EasyExe e pode alterar seus dados e acessar a rede. " +
+                "O prefixo não é uma barreira de segurança. Use apenas arquivos de confiança.",
+                Modifier.verticalScroll(rememberScrollState()))
+        },
+        dismissButton = { TextButton(onClick = { confirmConsole = false }) { Text("CANCELAR") } },
+        confirmButton = {
+            TextButton(enabled = !busy, onClick = {
+                confirmConsole = false
+                model.runConsole(item.id)
+            }) { Text("EXECUTAR NO WINE") }
+        },
+    )
     if (editing) {
         var profile by remember { mutableStateOf(item.profile) }
         var arch by remember { mutableStateOf(item.architecture) }

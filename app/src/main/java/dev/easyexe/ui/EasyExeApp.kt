@@ -63,7 +63,7 @@ fun EasyExeApp(state: UiState, model: MainViewModel, pick: () -> Unit) {
                         Tab.INSTALADOS -> Installed(state, model)
                         Tab.INSTALAR -> Install(state.busy, pick)
                         Tab.DEVEASY -> DevEasy(model.workspace)
-                        Tab.LOGS -> Logs(state.events, model::clearLogs)
+                        Tab.LOGS -> Logs(state.events, model::clearLogs, if (state.probeRunning) model::stopProbe else null)
                         Tab.CONFIG -> Settings(state, model)
                     }
                 }
@@ -85,7 +85,7 @@ private fun Sidebar(active: Tab, select: (Tab) -> Unit) {
                 Spacer(Modifier.width(9.dp))
                 Column {
                     Text("EASYEXE", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    Text("v${BuildConfig.VERSION_NAME} / MOCK", fontSize = 8.sp, color = Muted)
+                    Text("v${BuildConfig.VERSION_NAME} / LAB", fontSize = 8.sp, color = Muted)
                 }
             }
             Tab.entries.forEach { tab ->

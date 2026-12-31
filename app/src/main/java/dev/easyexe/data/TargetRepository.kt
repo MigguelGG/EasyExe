@@ -6,6 +6,10 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.nio.file.Files
+import java.nio.file.FileVisitResult
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.util.UUID
 
@@ -72,6 +76,10 @@ class TargetRepository(private val root: File) {
     fun configure(id: String, profile: Profile, architecture: Architecture) =
         update(id) { it.copy(profile = profile, architecture = architecture) }
 
+    fun markConsole(id: String, ok: Boolean) = update(id) {
+        it.copy(status = if (ok) Status.CONSOLE_OK else Status.CONSOLE_FAILED)
+    }
+
     fun markSimulated(id: String) = update(id) { it.copy(status = Status.SIMULATED) }
 
     private fun update(id: String, change: (Target) -> Target): Library {
@@ -89,7 +97,21 @@ class TargetRepository(private val root: File) {
         val current = checkNotNull(library)
         val item = current.targets.single { it.id == id }
         val next = save(current.copy(targets = current.targets - item))
-        return next to File(item.prefix).deleteRecursively()
+        // C: and the shared Wine modules are symlinks. Never recurse through them.
+        val removed = runCatching {
+            Files.walkFileTree(File(item.prefix).toPath(), object : SimpleFileVisitor<Path>() {
+                override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    Files.delete(file)
+                    return FileVisitResult.CONTINUE
+                }
+                override fun postVisitDirectory(dir: Path, exc: java.io.IOException?): FileVisitResult {
+                    if (exc != null) throw exc
+                    Files.delete(dir)
+                    return FileVisitResult.CONTINUE
+                }
+            })
+        }.isSuccess
+        return next to removed
     }
 
     private fun save(next: Library): Library {

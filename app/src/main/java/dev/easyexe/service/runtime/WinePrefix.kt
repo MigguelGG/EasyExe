@@ -12,8 +12,12 @@ import java.nio.file.attribute.BasicFileAttributes
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Prefix state is owned by Wine. Directories alone cannot establish successful initialization. */
-internal class WinePrefix(private val prefix: File, private val dynarec: Boolean) {
-    private val temp = File(prefix.parentFile, "t")
+internal class WinePrefix(
+    private val prefix: File,
+    private val dynarec: Boolean,
+    private val temp: File,
+    private val program: WindowsProgram? = null,
+) {
 
     // Never replace existing data or follow a redirect outside this lab prefix.
     private fun prepareDrive(test: WineVersion) {
@@ -34,7 +38,9 @@ internal class WinePrefix(private val prefix: File, private val dynarec: Boolean
         // Kotlin File.resolve treats "c:" as a rooted DOS path, even on Linux.
         link(File(directory(prefix, "dosdevices"), "c:"), File("../drive_c"))
         val system = directory(directory(drive, "windows"), "system32")
+        program?.let { link(drive.resolve("target.exe"), it.executable) }
         for ((name, file) in test.guests) {
+            if (program != null && name == "ping.exe") continue
             link((if (name == "ping.exe") drive else system).resolve(name), file)
         }
     }
@@ -54,8 +60,9 @@ internal class WinePrefix(private val prefix: File, private val dynarec: Boolean
 
     private fun hasRegistry() = listOf("system.reg", "user.reg", "userdef.reg").all { name ->
         val file = prefix.resolve(name)
-        Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS) && file.bufferedReader().use {
-            it.readLine() == "WINE REGISTRY Version 2"
+        Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS) && file.inputStream().buffered().use { input ->
+            "WINE REGISTRY Version 2".all { input.read() == it.code } &&
+                input.read() in listOf(10, 13, -1)
         }
     } && Files.isDirectory(prefix.resolve("drive_c").toPath(), NOFOLLOW_LINKS)
 
@@ -63,6 +70,7 @@ internal class WinePrefix(private val prefix: File, private val dynarec: Boolean
         coroutineScope {
             val existingRegistry = hasRegistry()
             prepareDrive(test)
+            val external = program != null
             val mode = Box64Probe(dynarec)
             val env = test.environment + mode.environment + mapOf(
                 "BOX64_SHOWSEGV" to "1",
@@ -89,21 +97,25 @@ internal class WinePrefix(private val prefix: File, private val dynarec: Boolean
             }
             val ready = socket && serverTrace.started && serverTrace.childHandler && !foreground.isCompleted
             val client = if (!ready) null else runner.run(
-                module.wineConsoleCommand(test), temp, env + mapOf(
+                module.wineConsoleCommand(test, external), temp, env + mapOf(
                     "WINELOADERNOEXEC" to "1", "WINEDEBUG" to "+module,+loaddll",
                 ),
                 trace = WineTrace(existingRegistry), timeoutMillis = 10_000, serverFailed = failed::get,
             )
             val server = foreground.await()
             val registry = hasRegistry()
-            val passed = client != null && !client.stoppedForServer && client.exitCode == 47 &&
-                client.stdout == "easyexe-windows-x64/1\n" && server.exitCode == 0 &&
+            val expectedExit = if (external) 0 else 47
+            val passed = client != null && !client.stoppedForServer && client.exitCode == expectedExit &&
+                (external || client.stdout == "easyexe-windows-x64/1\n") && server.exitCode == 0 &&
                 mode.confirmedMode(client) && mode.confirmedMode(server) &&
                 registry && prefix.resolve("drive_c/windows/system32/kernel32.dll").isFile
             val state = when {
+                external && client?.timedOut == true -> "Tempo esgotado no console"
+                external && passed -> "Console externo · saída 0"
                 passed -> "Prefixo mínimo · console x64 confirmado"
                 server.timedOut -> "Tempo esgotado no wineserver"
                 server.exitCode != 0 -> "Falha no wineserver"
+                external -> "Console externo · verifique a saída"
                 registry -> "Prefixo parcial · registro presente"
                 else -> "Prefixo não inicializado"
             }
@@ -122,7 +134,7 @@ internal class WinePrefix(private val prefix: File, private val dynarec: Boolean
                         exitCode = result.exitCode, error = result.timedOut || result.exitCode != expected))
                 }
                 log("wineserver", server, 0)
-                if (client != null) log("console", client, 47)
+                if (client != null) log("console", client, expectedExit)
                 add(Event(summary, error = !passed))
             }
             ProbeResult(passed, summary, events, client ?: server, serverProcess = server, prefixRegistry = registry,

@@ -53,7 +53,7 @@ internal fun Install(busy: Boolean, pick: () -> Unit) {
             }
             Text(
                 "Escolha um arquivo .exe ou .msi. Uma cópia ficará no prefixo privado do item. " +
-                    "Nesta versão, EXECUTAR apenas registra uma simulação.",
+                    "EXECUTAR simula. CONSOLE X64 usa Wine real para programas compatíveis.",
                 fontSize = 14.sp, lineHeight = 21.sp, color = Muted,
             )
             Action(if (busy) "IMPORTANDO…" else "SELECIONAR ARQUIVO",
@@ -103,7 +103,7 @@ internal fun Settings(state: UiState, model: MainViewModel) {
             fontSize = 14.sp, color = Muted)
         Choices(listOf(Profile.SAFE, Profile.OPTIMIZED), state.library.defaultProfile, { it.name }, !state.busy, model::setDefault)
         HorizontalDivider(color = Line)
-        Field("WINDOWS", "Execução simulada · EasyExe v${BuildConfig.VERSION_NAME}")
+        Field("WINDOWS", "Console x64 experimental · EasyExe v${BuildConfig.VERSION_NAME}")
         RuntimePanel(state, model)
         HorizontalDivider(color = Line)
         Text("ATUALIZAÇÕES · GITHUB", fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -143,9 +143,10 @@ internal fun <T> Choices(
 }
 
 @Composable
-internal fun Logs(events: List<Event>, clear: () -> Unit) {
+internal fun Logs(events: List<Event>, clear: () -> Unit, stop: (() -> Unit)?) {
     Heading("Logs", events.size) {
-        TextButton(onClick = clear, enabled = events.isNotEmpty()) { Text("LIMPAR") }
+        if (stop != null) TextButton(onClick = stop) { Text("ENCERRAR", color = Red) }
+        TextButton(onClick = clear, enabled = events.isNotEmpty() && stop == null) { Text("LIMPAR") }
     }
     if (events.isEmpty()) Text("Nenhum evento nesta sessão.", Modifier.padding(18.dp), color = Muted)
     else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp)) {

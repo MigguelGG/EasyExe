@@ -94,20 +94,29 @@ internal class RuntimeStorage(
 
     // This dedicated diagnostic prefix never shares paths with the imported targets.
     private val lab = File(shared.parentFile, "wine10")
-    suspend fun <T> withWineHome(dynarec: Boolean = false, run: suspend (File) -> T): T {
+    suspend fun <T> withWineHome(dynarec: Boolean = false, run: suspend (File, File) -> T): T {
         check(freeBytes() >= reserve) { "Pouco espaço para o prefixo de teste." }
         privateDirectory(lab)
-        val prefix = privateDirectory(lab.resolve(if (dynarec) "d" else "p"))
+        return session(privateDirectory(lab.resolve(if (dynarec) "d" else "p")), run)
+    }
+
+    suspend fun <T> withProgramHome(program: WindowsProgram, run: suspend (File, File) -> T): T {
+        check(freeBytes() >= reserve) { "Pouco espaço para o console." }
+        return session(privateDirectory(program.directory.resolve("wine64")), run)
+    }
+
+    private suspend fun <T> session(prefix: File, run: suspend (File, File) -> T): T {
         val marker = prefix.resolve("wineserver")
         if (Files.exists(marker.toPath(), NOFOLLOW_LINKS)) {
             check(Files.isRegularFile(marker.toPath(), NOFOLLOW_LINKS) && marker.length() == 11L &&
                 marker.readText().matches(Regex("wine-[a-zA-Z0-9]{6}"))) { "Remova o prefixo de teste inválido." }
         }
-        val tmp = lab.resolve("t")
+        // AF_UNIX has a 108-byte path limit. Keep UUIDs out of the socket path.
+        val tmp = if (prefix.parentFile == lab) lab.resolve("t") else shared.parentFile!!.resolve("wt")
         removeDirectories(listOf(tmp))
         privateDirectory(tmp)
         try {
-            return run(prefix)
+            return run(prefix, tmp)
         } finally {
             removeDirectories(listOf(tmp))
         }

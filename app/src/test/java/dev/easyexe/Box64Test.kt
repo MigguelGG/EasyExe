@@ -142,6 +142,51 @@ class Box64Test {
         assertFalse(UnixProbe.accepts(success.copy(timedOut = true)))
     }
 
+    @Test fun externalConsoleReexecutesChildAndRetainsTargetPrefix() = runBlocking {
+        val fixture = System.getProperty("wine.child")
+        assumeTrue("Requer laboratório Wine", fixture != null)
+        val sysroot = requireNotNull(System.getProperty("box64.sysroot"))
+        val qemu = requireNotNull(System.getProperty("probe.qemu"))
+        // Box64 uses argv[0] to exec the Wine loader for Windows children. Only
+        // this Linux test needs a relay because the host has no ARM64 binfmt.
+        val relay = folder.newFile("relay")
+        fun quote(value: String) = "'" + value.replace("'", "'\\''") + "'"
+        val args = listOf(qemu, "-0", relay.path, "-L", sysroot, "-E",
+            "LD_LIBRARY_PATH=$sysroot/system/lib64", engine.path)
+        relay.writeText("#!/bin/sh\nexec " + args.joinToString(" ") { quote(it) } + " \"\$@\"\n")
+        assertTrue(relay.setExecutable(true))
+        val runtime = runtimeFromApk(ProcessRunner(15_000) { builder ->
+            builder.command(listOf(relay.path) + builder.command().drop(1)).start()
+        })
+        ZipFile(System.getProperty("wine.apk")).use { apk ->
+            for (key in listOf("loader", "ntdll", "unwind", "lzma", "server")) {
+                val f = folder.root.resolve("libwine_$key.so")
+                apk.getInputStream(apk.getEntry("lib/arm64-v8a/${f.name}")).use { input ->
+                    f.outputStream().use { input.copyTo(it) }
+                }
+                assertTrue(f.setExecutable(true))
+            }
+        }
+        val repo = dev.easyexe.data.TargetRepository(folder.root)
+        repo.load()
+        val target = repo.importFile("child.exe") { File(requireNotNull(fixture)).inputStream() }.targets.single()
+        val program = WindowsProgram.fromImport(folder.root, target)
+        runtime.prepareBox64()
+        assertTrue(runtime.runBox64(false).passed)
+        repeat(2) { index ->
+            val result = runtime.runConsole(program)
+            println("QEMU external child: $result")
+            assertTrue(result.toString(), result.passed)
+            assertEquals(0, result.serverProcess?.exitCode)
+            assertEquals("easyexe-child-x64/1 exit=83\n", result.process.stdout)
+            assertTrue(result.process.wineTrace!!.describe(false, 0).contains("registro anterior=${index > 0}"))
+        }
+        assertTrue(repo.delete(target.id).second)
+        assertTrue(folder.root.resolve("components/wine-kernel32").isFile)
+        assertFalse(program.directory.exists())
+        Unit
+    }
+
     @Test fun wineLoaderUnderQemu() = checkPrefix(sendChildSignal = false)
 
     @Test fun wineHandlesSigchldInBothModesUnderQemu() = checkPrefix(sendChildSignal = true)

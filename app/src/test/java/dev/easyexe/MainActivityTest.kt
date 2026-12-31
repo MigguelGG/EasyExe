@@ -98,7 +98,10 @@ class MainActivityTest {
             .putExtra("target_id", first.id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         ActivityScenario.launch<MainActivity>(intent).use {
             awaitText("Atalho aberto · editor.exe")
-            compose.onNodeWithText("EXECUTAR").assertIsDisplayed().performClick()
+            compose.onNodeWithText("CONSOLE X64").performScrollTo().assertIsDisplayed().performClick()
+            awaitText("Executar código Windows real?")
+            tap("CANCELAR")
+            compose.onNodeWithText("EXECUTAR").performScrollTo().assertIsDisplayed().performClick()
             awaitText("exit=0")
             awaitText("SIMULADO")
             tap("CONFIG/PERFIL")

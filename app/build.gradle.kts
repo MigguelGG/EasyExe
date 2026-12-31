@@ -134,3 +134,20 @@ if (providers.gradleProperty("wineLab").orNull == "true" && providers.gradleProp
         systemProperty("wine.apk", apk.absolutePath)
     }
 }
+
+// External fixture, never packaged. Test the same PE the user can import via SAF.
+if (providers.gradleProperty("wineLab").orNull == "true" && providers.gradleProperty("box64Sysroot").isPresent) {
+    val fixture = layout.buildDirectory.file("wine-test/EasyExe-child-x64.exe")
+    val ndk = androidComponents.sdkComponents.ndkDirectory
+    val buildChild by tasks.registering(Exec::class) {
+        inputs.files("../experiments/wine/build-child.sh", "../experiments/wine/child.c", "../experiments/wine/kernel32.def")
+        inputs.file(ndk.map { it.file("source.properties") })
+        outputs.file(fixture)
+        commandLine("bash", "../experiments/wine/build-child.sh", ndk.get().asFile, fixture.get().asFile)
+    }
+    tasks.withType<Test>().matching { it.name == "testDebugUnitTest" }.configureEach {
+        dependsOn(buildChild)
+        inputs.file(fixture)
+        systemProperty("wine.child", fixture.get().asFile.absolutePath)
+    }
+}

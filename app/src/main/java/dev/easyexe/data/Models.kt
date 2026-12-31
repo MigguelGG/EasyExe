@@ -2,7 +2,7 @@ package dev.easyexe.data
 
 enum class Profile { SAFE, OPTIMIZED, DEVEASY }
 enum class Architecture(val label: String) { AUTO("Auto"), X86("x86"), X64("x64") }
-enum class Status(val label: String) { IMPORTED("Importado"), SIMULATED("Simulado") }
+enum class Status(val label: String) { IMPORTED("Importado"), SIMULATED("Simulado"), CONSOLE_OK("Console · 0"), CONSOLE_FAILED("Console · verificar") }
 
 data class Target(
     val id: String,

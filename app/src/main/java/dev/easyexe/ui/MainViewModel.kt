@@ -18,6 +18,7 @@ import dev.easyexe.service.runtime.Hardware
 import dev.easyexe.service.runtime.Measurement
 import dev.easyexe.service.runtime.RuntimeReport
 import dev.easyexe.service.runtime.TestMode
+import dev.easyexe.service.runtime.WindowsProgram
 import dev.easyexe.service.runtime.androidRuntime
 import dev.easyexe.util.HomeShortcuts
 import dev.easyexe.util.documentName
@@ -84,7 +85,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val library = withContext(Dispatchers.IO) { repository.load() }
         refreshRuntime()
         current = current.copy(library = library, ready = true, selectedId = library.targets.firstOrNull()?.id)
-        record(Event("EasyExe ${BuildConfig.VERSION_NAME} · Execução Windows simulada."))
+        record(Event("EasyExe ${BuildConfig.VERSION_NAME} · Execução Windows simulada em EXECUTAR · CONSOLE X64 real mediante confirmação."))
     }
 
     private suspend fun refreshRuntime() {
@@ -307,6 +308,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         events.forEach(::record)
         val library = withContext(Dispatchers.IO) { repository.markSimulated(item.id) }
         current = current.copy(library = library)
+    }
+
+    fun runConsole(id: String) = perform {
+        val item = current.library.targets.single { it.id == id }
+        probeJob = currentCoroutineContext().job
+        current = current.copy(tab = Tab.LOGS, probeRunning = true)
+        try {
+            val program = withContext(Dispatchers.IO) {
+                WindowsProgram.fromImport(getApplication<Application>().filesDir, item)
+            }
+            record(Event("[Console x64] ${item.name} · Wine experimental · interpretador"))
+            val result = runtime.runConsole(program)
+            result.events.forEach(::record)
+            val library = withContext(Dispatchers.IO) { repository.markConsole(id, result.passed) }
+            current = current.copy(library = library)
+        } catch (cancelled: CancellationException) {
+            record(Event("[Console x64] Cancelado."))
+            throw cancelled
+        } finally {
+            probeJob = null
+            current = current.copy(probeRunning = false)
+            withContext(kotlinx.coroutines.NonCancellable) { refreshRuntime() }
+        }
     }
 
     fun pin(item: Target) = perform {

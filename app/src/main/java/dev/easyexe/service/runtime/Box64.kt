@@ -55,9 +55,9 @@ internal class Box64Package(directory: File, manifest: Properties) {
             if (versionOnly) listOf("--version") else listOf("-f", "-p0", "-d1")
     }
 
-    fun wineConsoleCommand(test: WineVersion): List<String> {
+    fun wineConsoleCommand(test: WineVersion, external: Boolean = false): List<String> {
         check(supportsWineServer)
-        return listOf(engine.absolutePath, test.loader, "C:\\ping.exe")
+        return listOf(engine.absolutePath, test.loader, if (external) "C:\\target.exe" else "C:\\ping.exe")
     }
 
     fun unixCommand(): List<String> {

@@ -125,7 +125,14 @@ internal class RuntimeManager(
     suspend fun runWinePrefix(dynarec: Boolean = false) = wineTest(server = true, prefix = true) { module, test ->
         check(module.supportsWineGuestRx) { "Atualize o Box64 para 0.4.4-6 e prepare o módulo novamente." }
         check(!dynarec || dynarecChecked == module.stamp) { "Valide o Dynarec nesta sessão." }
-        storage.withWineHome(dynarec) { prefix -> WinePrefix(prefix, dynarec).attempt(test, module, runner) }
+        storage.withWineHome(dynarec) { prefix, temp -> WinePrefix(prefix, dynarec, temp).attempt(test, module, runner) }
+    }
+
+    suspend fun runConsole(program: WindowsProgram) = wineTest(server = true, prefix = true) { module, test ->
+        check(module.supportsWineGuestRx) { "Atualize o Box64 para 0.4.4-6." }
+        storage.withProgramHome(program) { prefix, temp ->
+            WinePrefix(prefix, false, temp, program).attempt(test, module, runner)
+        }
     }
 
     suspend fun removeLabPrefix() = mutex.withLock {

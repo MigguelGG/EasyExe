@@ -13,7 +13,7 @@ internal class WineTrace(private val existingRegistry: Boolean? = null) {
     private fun loader(line: String): Boolean {
         if (line == "EasyExe: guest RX host R") guestRx = true
         if (line == "EasyExe: guest RX failed") errors.add("falha RX")
-        if ("failed to start wineboot" in line) {
+        if (!bootFailed && "failed to start wineboot" in line) {
             bootFailed = true
             bootStatus.find(line)?.let { errors.add("wineboot=" + it.groupValues[1]) }
         }
