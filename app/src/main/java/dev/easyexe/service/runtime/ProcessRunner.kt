@@ -16,9 +16,10 @@ internal data class ProcessResult(
     val exitCode: Int,
     val timedOut: Boolean,
     val elapsedMs: Long = 0,
+    val stoppedForServer: Boolean = false,
 )
 
-private val wineVariables = setOf("WINEPREFIX", "WINEDLLPATH", "WINELOADER", "WINESERVER", "WINELOADERNOEXEC")
+private val wineVariables = setOf("WINEPREFIX", "WINEDLLPATH", "WINELOADER", "WINESERVER", "WINELOADERNOEXEC", "WINEDLLOVERRIDES")
 
 /** One direct child per session. Only the backend supplies the argument vector. */
 internal class ProcessRunner(
@@ -27,6 +28,7 @@ internal class ProcessRunner(
 ) {
     suspend fun run(
         command: List<String>, directory: File, variables: Map<String, String> = emptyMap(),
+        timeoutMillis: Long = timeoutMs, serverFailed: () -> Boolean = { false },
     ): ProcessResult = withContext(Dispatchers.IO) {
         val builder = ProcessBuilder(command).directory(directory)
         builder.environment().apply {
@@ -48,9 +50,10 @@ internal class ProcessRunner(
             child.outputStream.close()
             val out = Capture(child.inputStream)
             val err = Capture(child.errorStream)
-            val budget = TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+            val budget = TimeUnit.MILLISECONDS.toNanos(timeoutMillis)
             val poll = TimeUnit.MILLISECONDS.toNanos(10)
             var timedOut = false
+            var stoppedForServer = false
             while (true) {
                 currentCoroutineContext().ensureActive()
                 // A server may still hold the write ends after the launcher exits.
@@ -59,6 +62,11 @@ internal class ProcessRunner(
                 val stdoutRead = out.drain()
                 val stderrRead = err.drain()
                 if (exited) break
+                if (serverFailed() && child.isAlive) {
+                    stoppedForServer = true
+                    stop(child)
+                    break
+                }
                 val remaining = budget - (System.nanoTime() - began)
                 if (remaining <= 0) {
                     if (child.isAlive) {
@@ -70,7 +78,7 @@ internal class ProcessRunner(
                 if (!stdoutRead && !stderrRead) child.waitFor(minOf(poll, remaining), TimeUnit.NANOSECONDS)
             }
             val elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - began)
-            ProcessResult(out.text(), err.text(), child.exitValue(), timedOut, elapsed)
+            ProcessResult(out.text(), err.text(), child.exitValue(), timedOut, elapsed, stoppedForServer)
         } finally {
             if (child.isAlive) stop(child)
             child.inputStream.close()

@@ -21,7 +21,7 @@ internal data class DataPack(val name: String, val version: String, val bytes: L
     }
 }
 
-/** Non-executable data only. Native programs always come from the installed APK. */
+/** Android runs native programs only from installed APKs. Guest files stay non-executable. */
 internal class RuntimeStorage(
     private val shared: File,
     private val cache: File,
@@ -48,7 +48,11 @@ internal class RuntimeStorage(
     }
 
     // The caller supplies metadata from a trusted catalog and a streaming source.
-    // Never unpack executables here or copy these files into individual prefixes.
+    fun checkSpace(packs: Collection<DataPack>, temporaryBytes: Long) {
+        val missing = packs.filterNot(::contains).sumOf { it.bytes }
+        check(freeBytes() - reserve >= missing + temporaryBytes) { "Espaço insuficiente para o Wine Lab." }
+    }
+
     fun contains(pack: DataPack): Boolean {
         val file = File(shared, pack.name)
         return Files.isDirectory(shared.toPath(), NOFOLLOW_LINKS) &&

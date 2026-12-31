@@ -37,12 +37,18 @@ with zipfile.ZipFile(sys.argv[1]) as app, zipfile.ZipFile(sys.argv[2]) as module
             expected = {'lib/arm64-v8a/libwine_' + key + '.so' for key in ('loader','ntdll','unwind','lzma','server')}
             if {name for name in wine.namelist() if name.startswith('lib/')} != expected:
                 raise SystemExit('Wrong Wine payload')
-            for name in ('l_intl.nls', 'locale.nls'):
+            for name in ('l_intl.nls', 'locale.nls', 'sortdefault.nls'):
                 if not wine.read('assets/wine/' + name):
                     raise SystemExit('Missing Wine NLS data')
             for name in ('libwine-NOTICES','libunwind8-NOTICES','liblzma5-NOTICES','LGPL-2.1'):
                 if not wine.read('assets/' + name + '.txt'):
                     raise SystemExit('Missing Wine notices')
-            if any('qemu' in name.lower() or name.endswith(('.deb','.xz','.exe','.dll')) for name in wine.namelist()):
+            guests = {'assets/wine/' + name for name in
+                      ('ntdll.dll', 'kernel32.dll', 'kernelbase.dll', 'apisetschema.dll', 'ping.exe')}
+            if {name for name in wine.namelist() if name.lower().endswith(('.exe','.dll'))} != guests:
+                raise SystemExit('Unexpected Wine guest set')
+            if any(not wine.read(name).startswith(b'MZ') for name in guests):
+                raise SystemExit('Invalid PE header')
+            if any('qemu' in name.lower() or name.endswith(('.deb','.xz')) for name in wine.namelist()):
                 raise SystemExit('Unexpected host test files')
 PY

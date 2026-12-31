@@ -8,8 +8,8 @@ android {
         applicationId = "dev.easyexe.wine"
         minSdk = 29
         targetSdk = 35
-        versionCode = 2
-        versionName = "10.0-2"
+        versionCode = 3
+        versionName = "10.0-3"
     }
     sourceSets.getByName("main") {
         res.srcDir("../box64/src/main/res")
@@ -22,9 +22,11 @@ android {
     }
 }
 
+val wineNdk = androidComponents.sdkComponents.ndkDirectory
 val prepareWine by tasks.registering(Exec::class) {
-    inputs.file("prepare.sh")
+    inputs.files("prepare.sh", "../experiments/wine/ping.c", "../experiments/wine/kernel32.def")
+    inputs.file(wineNdk.map { it.file("source.properties") })
     outputs.dirs("build/payload", "build/source", "build/host")
-    commandLine("bash", "prepare.sh")
+    commandLine("bash", "prepare.sh", wineNdk.get().asFile.absolutePath)
 }
 tasks.named("preBuild") { dependsOn(prepareWine) }

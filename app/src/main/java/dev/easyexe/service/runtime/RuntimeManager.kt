@@ -29,6 +29,7 @@ internal data class ProbeResult(
     val process: ProcessResult,
     val serverProcess: ProcessResult? = null,
     val prefixRegistry: Boolean? = null,
+    val socketObserved: Boolean? = null,
 )
 
 internal class RuntimeManager(

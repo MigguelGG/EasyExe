@@ -16,6 +16,10 @@ internal data class Measurement(
     val serverExit: Int? = null,
     val serverTimeout: Boolean? = null,
     val registry: Boolean? = null,
+    val serverMs: Long? = null,
+    val socketObserved: Boolean? = null,
+    val stoppedForServer: Boolean = false,
+    val winebootFailed: Boolean = false,
 ) {
     enum class Status(val label: String) {
         PASSED("aprovado"), FAILED("não confirmado"), CANCELLED("cancelado"), ERROR("erro no diagnóstico")
@@ -25,12 +29,20 @@ internal data class Measurement(
         if (result.passed) Status.PASSED else Status.FAILED,
         result.process.elapsedMs, result.process.exitCode, result.process.timedOut,
         result.serverProcess?.exitCode, result.serverProcess?.timedOut, result.prefixRegistry,
+        result.serverProcess?.elapsedMs, result.socketObserved, result.process.stoppedForServer,
+        result.serverProcess != null && "failed to start wineboot" in result.process.stderr,
     )
 
     fun describe(): String = buildString {
         append(if (registry == true && status == Status.FAILED) "parcial · registro presente" else status.label)
-        if (serverExit != null) append(" · servidor=$serverExit timeout=$serverTimeout")
-        if (exit != null) append(" · exit=$exit · $elapsedMs ms · timeout=$timeout")
+        if (serverExit != null) {
+            append(" · servidor=$serverExit · $serverMs ms · timeout=$serverTimeout")
+            append(" · socket=$socketObserved · registro=$registry")
+        }
+        if (socketObserved == false) append(" · cliente não iniciado")
+        else if (exit != null) append(" · exit=$exit · $elapsedMs ms · timeout=$timeout")
+        if (stoppedForServer) append(" · cliente interrompido por falha do servidor")
+        if (winebootFailed) append(" · wineboot incompleto")
     }
 }
 

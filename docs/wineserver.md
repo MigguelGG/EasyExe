@@ -1,3 +1,34 @@
+# EasyExe 0.2.6 · Prefixo mínimo de console
+
+## Diagnóstico do Redmi Note 8 Pro
+
+O relatório da 0.2.5 no Android 10 registra `servidor=139 timeout=false` e `exit=143 · 5101 ms · timeout=true` para o cliente. Os 5.101 ms medem o cliente. A versão anterior só o iniciava após observar o caminho do socket. Isso indica que o servidor avançou até essa etapa, sem provar que completou a comunicação. O código 139 é compatível com SIGSEGV. Faltam o stderr do servidor e a pilha nativa para determinar o motivo. O relatório não comprova recusa de permissão, bloqueio do SELinux nem falta de memória.
+
+## Alterações
+
+- O teste monitora o servidor em primeiro plano, com limite de 20 s. Só inicia o cliente após observar o arquivo especial do socket na árvore privada de TMPDIR e limita o cliente a 10 s. Uma saída anormal do servidor interrompe o cliente sem contabilizar um segundo timeout. Os demais testes mantêm os prazos anteriores. O relatório exporta os tempos, o estado do socket, registro e interrupção, sem caminhos ou stdout/stderr.
+- Ambos os processos compartilham WINEPREFIX, HOME, TMPDIR, WINESERVER, WINELOADER e WINEDLLPATH. O cliente recebe WINELOADERNOEXEC=1. Mono e Gecko ficam desabilitados. O registro pertence ao Wine. Só os temporários do servidor são recriados. C: aponta para o drive privado do laboratório, sem unidade Z: criada pelo app.
+- Na 0.2.5 faltavam os módulos PE para o console e o carregador do ensaio falhou com c0000135. O Wine Lab 10.0-3 inclui ntdll.dll, kernelbase.dll, kernel32.dll e apisetschema.dll do mesmo Wine Debian, além de [ping.exe compilado do código do projeto](../experiments/wine/ping.c). Os dados compartilhados, incluindo NLS, ocupam 18.228.451 bytes com SHA-256 verificado. A sessão usa uma cópia temporária somente leitura de ntdll.so (581.088 bytes). Com um link para a pasta nativa do APK, a resolução do caminho canônico pode levar o Wine a procurar ntdll.dll.so no diretório errado.
+- No controle com o Box64 do APK e o mesmo prefixo em QEMU, apenas l_intl.nls e locale.nls resultaram em queda do cliente com sinal 11, saída 139. Adicionar c_1252.nls e c_437.nls não resolveu. Com as duas tabelas iniciais e normnfc.nls a queda persistiu. Com as duas iniciais e sortdefault.nls o console saiu com 47. O servidor saiu com 0 em todas essas variantes. A receita inclui a tabela de ordenação verificada (3.378.124 bytes). Este caso não explica por si só a saída 139 do **servidor** no aparelho.
+- O diagnóstico chama diretamente o programa de console fixo no prefixo mínimo. O teste exige os três registros do Wine, confirmação de interpretação, servidor com saída 0 e a resposta exata do programa com saída 47. O diagnóstico anterior chamava explicitamente wineboot.exe --init, ausente no pacote. A criação mínima não equivale a concluir o wineboot nem habilita a execução de arquivos importados.
+
+## Validação local
+
+Em Linux com QEMU ARM64, Bionic do AOSP 14 e Box64 interpretado dos APKs Debug, [o teste de integração](../app/src/test/java/dev/easyexe/Box64Test.kt) criou o prefixo, limpou os dados opcionais, preparou novamente o Box64 e reabriu o mesmo prefixo com processos novos. O identificador do servidor, a marca de tempo de uma chave de system.reg e um arquivo no drive C persistiram. Houve verificação da remoção isolada.
+
+| Sessão | Servidor | Console x64 | Saída | Timeout |
+| --- | --- | --- | --- | --- |
+| Criação | 0 em 762 ms | 47 em 551 ms | `easyexe-windows-x64/1` | Não |
+| Reabertura | 0 em 630 ms | 47 em 472 ms | `easyexe-windows-x64/1` | Não |
+
+Nas duas execuções o Wine registrou `run_wineboot failed to start wineboot 1`. O console mínimo rodou apesar dessa limitação. O laboratório também registrou avisos do linker e de fuso horário. Os 29 testes locais passaram sem omissões. Lint sem erros, três avisos no app. A verificação de assinatura comum, alinhamento e conteúdo aprovou o EasyExe (9.941.895 bytes), Box64 (5.812.712 bytes) e Wine Lab (7.545.575 bytes).
+
+## Validação física pendente
+
+No Redmi, use APKs com a mesma assinatura. A revisão 4 do Box64 pode ser mantida se a assinatura coincidir. Em CONFIG, valide o interpretador e execute TESTAR PREFIXO. Feche o app, reabra, valide novamente o interpretador e repita o teste sem remover o prefixo. Exporte o diagnóstico. Se o servidor voltar a sair com 139, guarde as linhas de wineserver em LOGS e, com depuração USB autorizada, capture logo após a falha o trecho do processo em `adb logcat -b crash -d`. Revise e remova dados pessoais antes de compartilhar. Nenhum aparelho físico foi conectado para o teste da 0.2.6.
+
+---
+
 # EasyExe 0.2.5 · Servidor e prefixo Wine
 
 ## O que o APK faz

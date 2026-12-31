@@ -1,6 +1,6 @@
-# EasyExe 0.2.5
+# EasyExe 0.2.6
 
-O EasyExe é um utilitário Android em modo paisagem para organizar executáveis Windows e testar uma infraestrutura de execução ARM64. **A abertura de arquivos .exe e .msi continua simulada.** O 7-Zip Windows x64 é o primeiro alvo. Ainda falta inicializar um prefixo Wine e exibir janelas.
+O EasyExe é um utilitário Android em modo paisagem para organizar executáveis Windows e testar uma infraestrutura de execução ARM64. **A abertura de arquivos .exe e .msi continua simulada.** O 7-Zip Windows x64 é o primeiro alvo. Ainda falta concluir o wineboot e exibir janelas.
 
 ## O que funciona
 
@@ -10,16 +10,16 @@ O EasyExe é um utilitário Android em modo paisagem para organizar executáveis
 | EXECUTAR | Registra a simulação em LOGS. Os perfis SAFE, OPTIMIZED e DEVEASY são metadados nesta versão. |
 | DevEasy | Cria o Workspace privado e mostra um catálogo estático. Sem downloads ou ambiente Linux de desenvolvimento. |
 | Diagnósticos | ELF ARM64, Box64 x86-64 estático com interpretador ou Dynarec e ELF dinâmico com biblioteca compartilhada. |
-| Wine Lab | Wine 10.0, wineserver e prefixo experimental persistente. Em QEMU/Bionic o registro foi criado, mas o wineboot terminou com 53. Um PE x64 próprio rodou em ensaio separado com DLLs adicionais, fora do APK. Validação física pendente. |
+| Wine Lab | Wine 10.0 e prefixo mínimo de console. O teste usa apenas o PE x64 fixo do Wine Lab 10.0-3. O wineboot completo e a validação no Redmi seguem pendentes. |
 | Atualizações | Consulta manual de Releases estáveis do GitHub. Sem atualização em segundo plano. |
 
-Veja [os testes da versão 0.2.5](docs/wineserver.md), [o histórico do Wine](docs/wine.md), [arquitetura do runtime](docs/runtime.md) e [teste Unix](docs/unix.md).
+Veja [os testes da versão 0.2.6](docs/wineserver.md), [o histórico do Wine](docs/wine.md), [arquitetura do runtime](docs/runtime.md) e [teste Unix](docs/unix.md).
 
 ## Requisitos e instalação
 
 - O app principal requer Android 8 (API 26) ou superior. O diagnóstico ARM64 exige sistema e processo ARM64 de 64 bits.
 - Os módulos opcionais requerem Android 10 (API 29) ou superior em ARM64. Wine Lab requer também a revisão 4 do módulo Box64 para o diagnóstico do servidor ou uma revisão compatível. Não há requisito de root, QEMU no aparelho ou GPU específica.
-- Reserve cerca de 40 MiB para o Box64, extração e diagnóstico, além do app, do Wine Lab opcional e do espaço para cada arquivo importado. O sistema pode exigir mais espaço. O app pede ao menos 8 MiB livres para rodar os testes.
+- Reserve cerca de 40 MiB para o Box64, extração e diagnóstico, além do app, do Wine Lab opcional e do espaço para cada arquivo importado. O sistema pode exigir mais espaço. O app reserva 8 MiB livres. O primeiro teste de prefixo precisa de mais 18 MiB para os dados compartilhados e uma cópia temporária de ntdll.so.
 
 **Versões públicas.** Quando disponíveis, use somente as [Releases oficiais](https://github.com/MigguelGG/EasyExe/releases). Baixe `EasyExe.apk` e, se desejar, `EasyExe-Box64.apk` e `EasyExe-Wine-Lab.apk` da mesma versão. Confira os arquivos em `SHA256SUMS`. Abra os APKs no Android, revise a origem e confirme a instalação de cada um. Os complementos aparecem nas configurações de aplicativos, sem ícone no launcher. O arquivo de fontes do Wine é para consulta e redistribuição. Ele não precisa ir para o telefone.
 
@@ -35,7 +35,7 @@ Em **CONFIG → VERIFICAR ATUALIZAÇÕES**, o app consulta a API pública do Git
 2. Em **INSTALADOS**, selecione um item, ajuste perfil e arquitetura e confirme o atalho no launcher, se suportado. Ele abre o item pelo identificador. **DELETAR** remove a cópia e desativa o atalho. O original permanece intacto.
 3. Em **CONFIG**, use **VERIFICAR** para conferir ABI, espaço e componentes. **TESTAR ARM64** deve retornar 42, com uma mensagem intencional em stderr.
 4. Instale o módulo Box64 e toque em **PREPARAR BOX64** e **TESTAR x86-64**. O teste interpretado exige `easyexe-x86_64/1` e saída 37. Após aprovação na sessão, **TESTAR UNIX** exige `easyexe-unix/1` e saída 38. **TESTAR DYNAREC** valida separadamente a execução de código recompilado, com saída 37.
-5. Com o Wine Lab instalado e o interpretador aprovado, use **TESTAR WINE**. Procure em **LOGS** a versão exata, o marcador do interpretador, saída 0 e ausência de timeout. Depois toque em **TESTAR SERVIDOR** e **TESTAR PREFIXO**. A versão do servidor deve aparecer em stderr. O teste seguinte acompanha o servidor e o cliente separadamente. Registro presente com saída 53 indica inicialização parcial. Use **REMOVER PREFIXO DE TESTE** para excluir apenas esse estado experimental. Nenhum teste requer importar um .exe.
+5. Com o Wine Lab instalado e o interpretador aprovado, use **TESTAR WINE**. Procure em **LOGS** a versão exata, o marcador do interpretador, saída 0 e ausência de timeout. Depois toque em **TESTAR SERVIDOR** e **TESTAR PREFIXO**. A versão do servidor deve aparecer em stderr. O teste seguinte acompanha o servidor e o cliente separadamente. Para o prefixo mínimo, confira servidor 0, registro presente, saída `easyexe-windows-x64/1`, código 47 e ausência de timeout. Repita depois de fechar o app e revalidar o interpretador. O diagnóstico de console é independente do wineboot completo. Use **REMOVER PREFIXO DE TESTE** para excluir apenas esse estado experimental. Nenhum teste requer importar um .exe.
 6. **ENCERRAR** cancela o processo de diagnóstico. **EXPORTAR RELATÓRIO** grava até 4 KiB com hardware, versões, tempo, timeout e resultados, sem caminhos, identificadores pessoais ou texto bruto dos processos. LOGS guarda até 500 eventos em memória. **LIMPAR** apaga o histórico e as medições da sessão.
 7. **GERENCIAR WINE** e **GERENCIAR MÓDULO** abrem a página do Android para remover o respectivo APK. **LIMPAR DADOS OPCIONAIS** remove preparação e cache, preservando os APKs, os itens e o Workspace.
 

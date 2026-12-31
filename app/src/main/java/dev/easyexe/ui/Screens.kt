@@ -297,7 +297,7 @@ private fun Box64Panel(state: UiState, model: MainViewModel) {
             val ready = !state.busy && state.interpreterPassed && runtime.interpreterApproved
             if (runtime.wineServerAvailable) {
                 Text("wineserver · ${state.server}\nPrefixo · ${state.prefix}", fontSize = 12.sp)
-                Text("Diagnóstico parcial. Faltam módulos Windows para concluir o wineboot.",
+                Text("Prefixo mínimo · console x64 de teste · sem wineboot completo.",
                     color = Muted, fontSize = 12.sp)
             } else Text("Atualize Wine Lab e Box64 para testar o servidor.", color = Muted, fontSize = 12.sp)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -27,17 +27,17 @@ lib=build/payload/lib/arm64-v8a
 assets=build/payload/assets
 mkdir -p "$lib" "$assets/wine" build/source
 cp "$work"/wine_*.{dsc,xz} build/source/
-cp prepare.sh build/source/
+cp prepare.sh ../experiments/wine/{ping.c,kernel32.def} build/source/
 for pkg in wine64 libunwind8 liblzma5; do
     dpkg-deb -x "$work"/"$pkg"_*.deb "$work"
 done
 base=usr/lib/x86_64-linux-gnu
 dpkg-deb --fsys-tarfile "$work"/libwine_*.deb | tar -xC "$work" \
     "./$base/wine/x86_64-unix/ntdll.so" ./usr/share/doc/libwine/copyright ./usr/share/wine/nls \
-    "./$base/wine/x86_64-windows/ntdll.dll" "./$base/wine/x86_64-windows/wineboot.exe"
+    "./$base/wine/x86_64-windows/"{ntdll,kernel32,kernelbase,apisetschema}.dll "./$base/wine/x86_64-windows/wineboot.exe"
 cp "$work/usr/lib/wine/wine64" "$lib/libwine_loader.so"
 cp "$work/usr/lib/wine/wineserver64" "$lib/libwine_server.so"
-cp "$work/usr/share/wine/nls/"{l_intl,locale}.nls "$assets/wine/"
+cp "$work/usr/share/wine/nls/"{l_intl,locale,sortdefault}.nls "$assets/wine/"
 cp "$work/$base/wine/x86_64-unix/ntdll.so" "$lib/libwine_ntdll.so"
 cp -L "$work/$base/libunwind.so.8" "$lib/libwine_unwind.so"
 cp -L "$work/$base/liblzma.so.5" "$lib/libwine_lzma.so"
@@ -45,7 +45,15 @@ for pkg in libwine libunwind8 liblzma5; do
     cp "$work/usr/share/doc/$pkg/copyright" "$assets/$pkg-NOTICES.txt"
 done
 cp /usr/share/common-licenses/LGPL-2.1 "$assets/LGPL-2.1.txt"
-# Never ship the incomplete prefix experiment in the APK.
+# Fixed guest test only. No Windows installer or arbitrary PE entry point.
+cp "$work/$base/wine/x86_64-windows/"*.dll "$assets/wine/"
+llvm="${1:?NDK directory}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+"$llvm/llvm-dlltool" -m i386:x86-64 -d ../experiments/wine/kernel32.def -l "$work/kernel32.lib"
+"$llvm/clang" --target=x86_64-pc-windows-msvc -Os -ffreestanding -fno-stack-protector \
+    -c ../experiments/wine/ping.c -o "$work/ping.obj"
+"$llvm/lld-link" /timestamp:0 /entry:entry /nodefaultlib /subsystem:console \
+    /out:"$assets/wine/ping.exe" "$work/ping.obj" "$work/kernel32.lib"
+# Keep the incomplete wineboot dependency set host-only.
 mkdir -p build/host/x86_64-windows build/host/nls
 cp -r "$work/usr/share/wine/nls/." build/host/nls/
 cp "$work/usr/lib/wine/wineserver64" build/host/
