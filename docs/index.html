@@ -22,6 +22,20 @@
       <p>Histórico técnico do EasyExe, em ordem decrescente. As versões abaixo são versões do código-fonte registradas no Gradle, não necessariamente releases públicas.</p>
       <p>Referência: <a href="https://github.com/MigguelGG/EasyExe/commits/main/">histórico da main</a>. As evidências em laboratório e em aparelho físico são registradas separadamente.</p>
 
+      <article id="v0-3-1" aria-labelledby="v0-3-1-title">
+        <h2 id="v0-3-1-title">0.3.1</h2>
+        <p class="meta"><time datetime="2026-12-31">2026-12-31</time> / <a href="https://github.com/MigguelGG/EasyExe/commit/1b02772756caed8a0ec24fcdca84c36b383c2e16">1b02772</a> / Infraestrutura gráfica X11</p>
+        <h3>Adicionado</h3>
+        <p>TESTAR X11 em CONFIG solicita uma janela temporária em um servidor externo. A ponte local para Termux:X11 exige uma chave de sessão. O teste do APK é independente do Wine.</p>
+        <h3>Corrigido</h3>
+        <p>No laboratório, a camada de compatibilidade resolveu cinco símbolos ausentes em X11, Xau e Fontconfig. Com fonte e display configurados, o acesso a 0xc em win32u.so+1fd60 não se repetiu no controle do editor.</p>
+        <h3>Experimental</h3>
+        <p>QEMU ARM64 com Bionic, Box64 interpretado e Wine ampliado abriu o Notepad2 x64 no Xvfb com registro preparado no Linux. A leitura do arquivo confirmou a edição e o salvamento. O ensaio com adaptador Unix e ponte local confirmou a janela visível em duas leituras com dez segundos de intervalo. O cliente Kotlin rejeitou a chave incorreta e mapeou a janela de teste na JVM. Passaram 42 testes locais. Lint sem erros.</p>
+        <h3>Pendente</h3>
+        <p>O primeiro boot ultrapassou o prazo. Faltam as dependências gráficas no módulo Android e a validação física do Termux:X11. No celular, EXECUTAR permanece simulado e CONSOLE X64 continua limitado a programas de console.</p>
+        <p>Consulte o <a href="https://github.com/MigguelGG/EasyExe/blob/1b02772756caed8a0ec24fcdca84c36b383c2e16/docs/x11.md">relatório de validação</a>, a <a href="https://github.com/MigguelGG/EasyExe/blob/1b02772756caed8a0ec24fcdca84c36b383c2e16/experiments/wine/x11-server.py">ponte local</a> e o <a href="https://github.com/MigguelGG/EasyExe/blob/1b02772756caed8a0ec24fcdca84c36b383c2e16/experiments/wine/notepad2-arm64.py">ensaio ARM64</a>.</p>
+      </article>
+
       <article id="v0-3-0" aria-labelledby="v0-3-0-title">
         <h2 id="v0-3-0-title">0.3.0</h2>
         <p class="meta"><time datetime="2026-12-31">2026-12-31</time> / <a href="https://github.com/MigguelGG/EasyExe/commit/efee3f2b76b8acc05d9f35a00d391ba3d3a250de">efee3f2</a> / Console externo e Notepad2</p>
