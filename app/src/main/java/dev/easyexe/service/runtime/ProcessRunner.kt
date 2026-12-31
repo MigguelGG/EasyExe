@@ -20,7 +20,7 @@ internal data class ProcessResult(
     val wineTrace: WineTrace? = null,
 )
 
-private val wineVariables = setOf("WINEPREFIX", "WINEDLLPATH", "WINELOADER", "WINESERVER", "WINELOADERNOEXEC", "WINEDLLOVERRIDES")
+private val wineVariables = setOf("WINEPREFIX", "WINEDLLPATH", "WINELOADER", "WINESERVER", "WINELOADERNOEXEC", "WINEDLLOVERRIDES", "WINEDEBUG")
 
 /** One direct child per session. Only the backend supplies the argument vector. */
 internal class ProcessRunner(

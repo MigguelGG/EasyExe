@@ -34,7 +34,8 @@ internal data class Measurement(
         result.process.elapsedMs, result.process.exitCode, result.process.timedOut,
         result.serverProcess?.exitCode, result.serverProcess?.timedOut, result.prefixRegistry,
         result.serverProcess?.elapsedMs, result.socketObserved, result.clientStarted, result.process.stoppedForServer,
-        result.serverProcess != null && "failed to start wineboot" in result.process.stderr,
+        result.serverProcess != null && (result.process.wineTrace?.bootFailed == true ||
+            "failed to start wineboot" in result.process.stderr),
         result.serverProcess?.let { it.wineTrace?.describe(true, it.exitCode) },
         if (result.clientStarted == true) result.process.wineTrace?.describe(false, result.process.exitCode) else null,
     )
@@ -90,7 +91,7 @@ internal class Diagnostics {
             "GPU ${info.gpu} · RAM ${info.ramMiB?.let { "$it MiB" } ?: "indisponível"} · " +
                 "Livre ${report.freeBytes / 1048576} MiB",
             "Wine Lab ${report.wineLab.version ?: "indisponível"} · servidor ${if (report.wineServerAvailable) "disponível" else "indisponível"}",
-            "Box64 ${report.box64.version ?: "indisponível"} · sigaction glibc=${report.wineSignals} · " +
+            "Box64 ${report.box64.version ?: "indisponível"} · sigaction glibc=${report.wineSignals} · RX=${report.wineGuestRx} · " +
                 if (report.prepared) "preparado" else "sem preparação",
         )
     }

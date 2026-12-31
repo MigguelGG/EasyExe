@@ -153,7 +153,9 @@ class Box64Test {
         val qemu = requireNotNull(System.getProperty("probe.qemu"))
         val foreground = java.util.concurrent.atomic.AtomicReference<Process>()
         val runtime = runtimeFromApk(ProcessRunner(15_000) { builder ->
-            val prefix = listOf(qemu, "-L", sysroot, "-E", "LD_LIBRARY_PATH=$sysroot/system/lib64")
+            // Use a 39-bit address space in the ordinary run. Keep the full range for SIGCHLD.
+            val limit = if (sendChildSignal) emptyList() else listOf("-R", "512G")
+            val prefix = listOf(qemu) + limit + listOf("-L", sysroot, "-E", "LD_LIBRARY_PATH=$sysroot/system/lib64")
             val command = builder.command().toList()
             if (sendChildSignal && "WINELOADERNOEXEC" in builder.environment()) {
                 // User-mode QEMU does not reproduce native ptrace attach notifications.
@@ -169,7 +171,11 @@ class Box64Test {
             }
         })
         fun checkServer(result: ProbeResult) {
-            val trace = Measurement(result).details().first()
+            val details = Measurement(result).details()
+            val trace = details.first()
+            assertTrue(details.toString(), details.last().contains("RX x64/R ARM"))
+            assertTrue(details.toString(), details.last().contains("kernelbase.dll"))
+            assertFalse(details.toString(), details.last().contains("falha RX"))
             assertTrue(trace, trace.contains("sigaction=true"))
             assertTrue(trace, trace.contains("afinidade=ok"))
             assertTrue(trace, trace.contains("init_first_thread=true"))
@@ -223,6 +229,7 @@ class Box64Test {
         println("QEMU prefix reopened: $reopened")
         assertTrue(reopened.toString(), reopened.passed)
         checkServer(reopened)
+        assertTrue(Measurement(reopened).details().last().contains("registro anterior=true"))
         assertEquals(marker, lab.resolve("wineserver").readText())
         assertEquals("retained", saved.readText())
         assertTrue(firstKeyTime in lab.resolve("system.reg").readLines())

@@ -30,6 +30,8 @@ with zipfile.ZipFile(sys.argv[1]) as app, zipfile.ZipFile(sys.argv[2]) as module
         raise SystemExit('Unexpected module ABI or dependencies')
     if b'wineSigaction=1' not in module.read('assets/box64.properties').splitlines():
         raise SystemExit('Missing Wine signal adapter flag')
+    if b"wineGuestRx=1" not in module.read("assets/box64.properties").splitlines():
+        raise SystemExit("Missing guest RX adapter flag")
     if not module.read('assets/BOX64-NOTICES.txt').startswith(b'Box64 0.4.4'):
         raise SystemExit('Missing license notices')
     if any('libwine_' in name for name in app.namelist() + module.namelist()):

@@ -57,6 +57,7 @@ internal class RuntimeManager(
             var wineSupported = false
             var serverSupported = false
             var wineSignals = false
+            var wineGuestRx = false
             val box64 = try {
                 val module = verifiedModule()
                 prepared = storage.contains(module.stamp)
@@ -65,6 +66,7 @@ internal class RuntimeManager(
                 wineSupported = module.supportsWine
                 serverSupported = module.supportsWineServer
                 wineSignals = module.supportsWineSignals
+                wineGuestRx = module.supportsWineGuestRx
                 ComponentStatus(Box64Package.VERSION)
             } catch (e: Exception) {
                 interpreted = null
@@ -81,7 +83,7 @@ internal class RuntimeManager(
             RuntimeReport(device, catalog.inspect() + (Component.BOX64 to box64),
                 storage.freeBytes(), storage.hasRemovableFiles(), prepared, interpreted != null, unixAvailable,
                 wine, wineSupported, serverSupported && wine.verified && box64.verified, storage.hasLabPrefix(),
-                wineSignals = wineSignals)
+                wineSignals = wineSignals, wineGuestRx = wineGuestRx)
         }
     }
 
@@ -121,7 +123,7 @@ internal class RuntimeManager(
     }
 
     suspend fun runWinePrefix(dynarec: Boolean = false) = wineTest(server = true, prefix = true) { module, test ->
-        check(module.supportsWineSignals) { "Atualize o Box64 para 0.4.4-5 e prepare o módulo novamente." }
+        check(module.supportsWineGuestRx) { "Atualize o Box64 para 0.4.4-6 e prepare o módulo novamente." }
         check(!dynarec || dynarecChecked == module.stamp) { "Valide o Dynarec nesta sessão." }
         storage.withWineHome(dynarec) { prefix -> WinePrefix(prefix, dynarec).attempt(test, module, runner) }
     }

@@ -297,8 +297,8 @@ private fun Box64Panel(state: UiState, model: MainViewModel) {
             val ready = !state.busy && state.interpreterPassed && runtime.interpreterApproved
             if (runtime.wineServerAvailable) {
                 Text("wineserver · ${state.server}\nPrefixo · ${state.prefix}\nPrefixo Dynarec · ${state.prefixDynarec}", fontSize = 12.sp)
-                Text(if (runtime.wineSignals) "Prefixo mínimo · console x64 de teste · sem wineboot completo."
-                    else "Para testar o prefixo, atualize o Box64 para 0.4.4-5 e prepare o módulo.",
+                Text(if (runtime.wineGuestRx) "Prefixo mínimo · console x64 de teste · sem wineboot completo."
+                    else "Para testar o prefixo, atualize o Box64 para 0.4.4-6 e prepare o módulo.",
                     color = Muted, fontSize = 12.sp)
             } else Text("Atualize Wine Lab e Box64 para testar o servidor.", color = Muted, fontSize = 12.sp)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -306,8 +306,8 @@ private fun Box64Panel(state: UiState, model: MainViewModel) {
                     state.interpreterPassed && runtime.interpreterApproved, onClick = model::runWine)
                 if (runtime.wineServerAvailable) {
                     Action("TESTAR SERVIDOR", enabled = ready, onClick = model::runServer)
-                    Action("TESTAR PREFIXO", enabled = ready && runtime.wineSignals, onClick = model::runPrefix)
-                    Action("PREFIXO DYNAREC", enabled = ready && runtime.wineSignals && state.dynarecPassed,
+                    Action("TESTAR PREFIXO", enabled = ready && runtime.wineGuestRx, onClick = model::runPrefix)
+                    Action("PREFIXO DYNAREC", enabled = ready && runtime.wineGuestRx && state.dynarecPassed,
                         onClick = model::runPrefixDynarec)
                 }
                 Action("GERENCIAR WINE", enabled = !state.busy) { manage(WinePackage.ID) }

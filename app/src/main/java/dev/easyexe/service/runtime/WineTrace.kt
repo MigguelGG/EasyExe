@@ -1,7 +1,40 @@
 package dev.easyexe.service.runtime
 
 /** Parse before the head/tail cut. Only fixed labels, offsets and addresses may leave the device. */
-internal class WineTrace {
+internal class WineTrace(private val existingRegistry: Boolean? = null) {
+    private val loaded = linkedSetOf<String>()
+    private val failed = linkedSetOf<String>()
+    private var ntdllBase: Long? = null
+    private var guestRx = false
+    var bootFailed = false
+        private set
+
+    // Keep only allowlisted module names, never paths or arbitrary loader messages.
+    private fun loader(line: String): Boolean {
+        if (line == "EasyExe: guest RX host R") guestRx = true
+        if (line == "EasyExe: guest RX failed") errors.add("falha RX")
+        if ("failed to start wineboot" in line) {
+            bootFailed = true
+            bootStatus.find(line)?.let { errors.add("wineboot=" + it.groupValues[1]) }
+        }
+        if (":trace:module:" in line || ":trace:loaddll:" in line) {
+            if ("mapping PE file" in line && "ntdll.dll" in line) {
+                ntdllBase = base.find(line)?.groupValues?.get(1)?.toLongOrNull(16)
+            }
+            if (":loaddll:build_module Loaded " in line) {
+                modules.firstOrNull { line.contains(it, ignoreCase = true) }?.let { loaded.add(it) }
+            }
+            return false
+        }
+        if ("failed to set " in line && " protection on " in line) errors.add("proteção PE")
+        if ("could not load " in line || "Failed to load module " in line ||
+            "failed to initialize" in line || "failed to delay load " in line ||
+            ":import_dll Library " in line || " protection on " in line) {
+            modules.firstOrNull { line.contains(it, ignoreCase = true) }?.let { failed.add(it) }
+        }
+        return true
+    }
+
     @Volatile var started = false
         private set
     @Volatile var childHandler = false
@@ -28,6 +61,7 @@ internal class WineTrace {
             repeats++
             return false
         }
+        if (!loader(line)) return false
         when (line) {
             "EasyExe: glibc SIGCHLD installed" -> childHandler = true
             "EasyExe: affinity ok" -> affinity = "ok"
@@ -67,6 +101,11 @@ internal class WineTrace {
                 else -> null
             }
         }
+        if (fault != null && "Signal 11:" in line && ntdllBase != null &&
+            rip.find(line)?.groupValues?.get(1)?.toLongOrNull(16) == ntdllBase!! + 0x14340L) {
+            // RVA of LdrInitializeThunk in the SHA-256 pinned Debian ntdll.dll.
+            errors.add("ntdll+14340 LdrInitializeThunk")
+        }
         if (frames.size < 4 && "BT: " in line) {
             val kind = when {
                 "EmulatedBT: " in line -> "x64"
@@ -105,7 +144,11 @@ internal class WineTrace {
             add("init_process_done=$initialized")
             request?.let { add("última operação=$it" + (reply?.let { code -> " ($code)" } ?: "")) }
         }
+        existingRegistry?.let { add("registro anterior=$it") }
+        if (guestRx) add("RX x64/R ARM")
+        if (failed.isNotEmpty()) add("falha=" + failed.take(3).joinToString(","))
         addAll(errors)
+        if (loaded.isNotEmpty()) add("carregado=" + loaded.take(4).joinToString(","))
         if (fault != null) add("observado=$fault")
         else if (exit == 139) add("139 compatível com SIGSEGV, sinal não confirmado")
         if (frames.isNotEmpty()) add("BT=" + frames.joinToString(" > "))
@@ -116,6 +159,11 @@ internal class WineTrace {
         const val INTERPRETER = "EasyExe: interpreter"
         const val DISPATCH = "EasyExe: dispatch arm64"
         const val FALLBACK = "EasyExe: fallback"
+        val modules = listOf("ntdll.dll", "kernel32.dll", "kernelbase.dll", "apisetschema.dll",
+            "msvcrt.dll", "ucrtbase.dll", "advapi32.dll", "ws2_32.dll", "shell32.dll", "ole32.dll")
+        val base = Regex("""ntdll\.dll" at 0x([0-9a-f]{1,16})-""")
+        val rip = Regex("""\bRIP=0x([0-9a-f]{1,16})\b""")
+        val bootStatus = Regex("""failed to start wineboot ([0-9a-f]{1,8})\b""")
         val knownRequests = setOf("init_first_thread", "init_process_done", "create_key", "open_key",
             "set_key_value", "get_key_value", "open_mapping", "create_mapping", "get_mapping_info",
             "map_image_view", "get_handle_fd", "create_file", "new_process", "terminate_process", "select")

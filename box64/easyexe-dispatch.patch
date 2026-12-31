@@ -339,3 +339,33 @@
 +GO2(sigaction, iFEipp, my_easyexe_sigaction)
  GO(__sigaddset, iFpi)
  GO(sigaddset, iFpi)
+--- a/src/wrapped/wrappedlibc.c
++++ b/src/wrapped/wrappedlibc.c
+@@ -3830,5 +3830,26 @@
+     if(prot&PROT_WRITE)
+         prot|=PROT_READ;    // PROT_READ is implicit with PROT_WRITE on x86_64
+-    int ret = mprotect(addr, len, prot);
++    int host_prot = prot;
++#ifdef ANDROID
++    // Wine maps the x86-64 PE sections privately, then changes .text to RX.
++    // Box64 reads those bytes as guest instructions. They are never ARM code.
++    // Keep guest RX in updateProtection, but drop host X for these requests.
++    // The native dynarec cache has a separate allocation path.
++    const int guest_rx = prot == (PROT_READ | PROT_EXEC) && easyexe_debian_wine()
++        && getenv("WINELOADERNOEXEC");
++    if (guest_rx) host_prot = PROT_READ;
++#endif
++    int ret = mprotect(addr, len, host_prot);
++#ifdef ANDROID
++    if (guest_rx) {
++        static int reported;
++        int saved = errno;
++        if (ret || !__atomic_exchange_n(&reported, 1, __ATOMIC_RELAXED)) {
++            const char* msg = ret ? "EasyExe: guest RX failed\n" : "EasyExe: guest RX host R\n";
++            (void)write(2, msg, strlen(msg));
++        }
++        errno = saved;
++    }
++#endif
+     if(!ret && len) {
+         updateProtection((uintptr_t)addr, len, prot);

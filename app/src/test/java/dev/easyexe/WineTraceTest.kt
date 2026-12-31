@@ -54,6 +54,21 @@ class WineTraceTest {
         assertTrue(detail.contains("RIP=0x110016007"))
     }
 
+    @Test fun identifiesLoaderEntryFromMappedBaseAndKeepsBootFailureSeparate() {
+        val trace = WineTrace(false)
+        trace.consume("0024:err:environ:run_wineboot failed to start wineboot c0000135")
+        assertTrue(trace.bootFailed)
+        assertFalse(trace.describe(false, 1).contains("falha="))
+        trace.consume("""0024:trace:module:map_image_into_view mapping PE file L"private\ntdll.dll" at 0x7fffc20000-0x7ffffec000""")
+        trace.consume("[BOX64] Signal 11: si_addr=0x7fffc34340, RIP=0x7fffc34340")
+        trace.consume("""0024:warn:module:load_dll Failed to load module L"shell32.dll"; status=c0000135""")
+        val detail = trace.describe(false, 1)
+        assertTrue(detail.contains("wineboot=c0000135"))
+        assertTrue(detail.contains("LdrInitializeThunk"))
+        assertTrue(detail.contains("falha=shell32.dll"))
+        assertFalse(detail.contains("private"))
+    }
+
     @Test fun noTruncationAtExactCapacity() {
         for (n in listOf(4095, 4096, 4097, 8191, 8192)) {
             val data = "a".repeat(n - 1) + "b"

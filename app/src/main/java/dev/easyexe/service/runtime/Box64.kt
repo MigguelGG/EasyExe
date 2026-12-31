@@ -15,6 +15,7 @@ internal class Box64Package(directory: File, manifest: Properties) {
     val supportsWine = manifest.getProperty("wineLoader") == "1" && hasUnix
     val supportsWineServer = supportsWine && manifest.getProperty("wineServer") == "1"
     val supportsWineSignals = supportsWineServer && manifest.getProperty("wineSigaction") == "1"
+    val supportsWineGuestRx = supportsWineSignals && manifest.getProperty("wineGuestRx") == "1"
     private val version = manifest.getProperty("version")
     private val engineHash = manifest.getProperty("sha256")
     private val guestHash = manifest.getProperty("guestSha256")

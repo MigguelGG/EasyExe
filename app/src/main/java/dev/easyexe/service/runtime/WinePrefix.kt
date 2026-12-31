@@ -61,6 +61,7 @@ internal class WinePrefix(private val prefix: File, private val dynarec: Boolean
 
     suspend fun attempt(test: WineVersion, module: Box64Package, runner: ProcessRunner): ProbeResult =
         coroutineScope {
+            val existingRegistry = hasRegistry()
             prepareDrive(test)
             val mode = Box64Probe(dynarec)
             val env = test.environment + mode.environment + mapOf(
@@ -88,8 +89,10 @@ internal class WinePrefix(private val prefix: File, private val dynarec: Boolean
             }
             val ready = socket && serverTrace.started && serverTrace.childHandler && !foreground.isCompleted
             val client = if (!ready) null else runner.run(
-                module.wineConsoleCommand(test), temp, env + ("WINELOADERNOEXEC" to "1"),
-                trace = WineTrace(), timeoutMillis = 10_000, serverFailed = failed::get,
+                module.wineConsoleCommand(test), temp, env + mapOf(
+                    "WINELOADERNOEXEC" to "1", "WINEDEBUG" to "+module,+loaddll",
+                ),
+                trace = WineTrace(existingRegistry), timeoutMillis = 10_000, serverFailed = failed::get,
             )
             val server = foreground.await()
             val registry = hasRegistry()
