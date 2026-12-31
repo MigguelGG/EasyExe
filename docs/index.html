@@ -22,6 +22,18 @@
       <p>Histórico técnico do EasyExe, em ordem decrescente. As versões abaixo são versões do código-fonte registradas no Gradle, não necessariamente releases públicas.</p>
       <p>Referência: <a href="https://github.com/MigguelGG/EasyExe/commits/main/">histórico da main</a>. As evidências em laboratório e em aparelho físico são registradas separadamente.</p>
 
+      <article id="v0-2-8" aria-labelledby="v0-2-8-title">
+        <h2 id="v0-2-8-title">0.2.8</h2>
+        <p class="meta"><time datetime="2026-12-31">2026-12-31</time> / <a href="https://github.com/MigguelGG/EasyExe/commit/26d89e8040f23b6eb78536298fc48060393b3214">26d89e8</a> / Sinais do wineserver</p>
+        <h3>Corrigido</h3>
+        <p>O Box64 0.4.4-5 converte a estrutura sigaction da glibc x64 para a Bionic. A revisão anterior lia a máscara 0x110016007 como endereço do tratador. O Wine Lab agora consulta a afinidade nativa sem anexar um depurador quando a numeração das CPUs é compartilhada.</p>
+        <h3>Experimental</h3>
+        <p>Em QEMU ARM64 com Bionic 14, o envio de SIGCHLD reproduziu a queda no endereço do relatório do Redmi nos dois modos da revisão anterior. Com a correção, o interpretador e o Dynarec concluíram init_first_thread e o programa Windows de console saiu com 47. O servidor saiu com 0, sem fallback.</p>
+        <h3>Pendente</h3>
+        <p>Confirmar em Redmi Note 8 Pro, Galaxy A22 e Galaxy S21 FE. O wineboot completo continua pendente e os itens importados permanecem simulados.</p>
+        <p>Veja o <a href="https://github.com/MigguelGG/EasyExe/blob/26d89e8040f23b6eb78536298fc48060393b3214/docs/wineserver.md">relatório e instruções</a> e o <a href="https://github.com/MigguelGG/EasyExe/blob/26d89e8040f23b6eb78536298fc48060393b3214/app/src/test/java/dev/easyexe/Box64Test.kt">teste de prefixo</a>.</p>
+      </article>
+
       <article id="v0-2-7" aria-labelledby="v0-2-7-title">
         <h2 id="v0-2-7-title">0.2.7</h2>
         <p class="meta"><time datetime="2026-12-31">2026-12-31</time> / <a href="https://github.com/MigguelGG/EasyExe/commit/5be2f27b814dffa746c500e300c47833094c14cd">5be2f27</a> / Inicialização do Wine</p>
