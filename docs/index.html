@@ -22,6 +22,20 @@
       <p>Histórico técnico do EasyExe, em ordem decrescente. As versões abaixo são versões do código-fonte registradas no Gradle, não necessariamente releases públicas.</p>
       <p>Referência: <a href="https://github.com/MigguelGG/EasyExe/commits/main/">histórico da main</a>. As evidências em laboratório e em aparelho físico são registradas separadamente.</p>
 
+      <article id="v0-2-9" aria-labelledby="v0-2-9-title">
+        <h2 id="v0-2-9-title">0.2.9</h2>
+        <p class="meta"><time datetime="2026-12-31">2026-12-31</time> / <a href="https://github.com/MigguelGG/EasyExe/commit/f612a6f42e3f38eebf5debec9448b11e508e41e9">f612a6f</a> / Carregador de DLLs do Wine</p>
+        <h3>Corrigido</h3>
+        <p>O Box64 0.4.4-6 protege as instruções x64 do cliente Wine como dados de leitura no ARM64. Em QEMU com 39 bits, a recusa de proteção RX reproduziu a falha da ntdll em 0x7fffc34340 observada no Redmi na 0.2.8 e o fallback do Dynarec.</p>
+        <h3>Adicionado</h3>
+        <p>O diagnóstico separa o estado do wineboot dos erros de DLL, identifica a entrada LdrInitializeThunk pela base mapeada e indica se o registro do prefixo já existia.</p>
+        <h3>Experimental</h3>
+        <p>Em laboratório ARM64 com Bionic, o console Windows x64 saiu com 47 nos dois modos. O teste separado de wineboot com arquivos Debian adicionais retornou 0, mas a reexecução do Box64 para services.exe e rundll32.exe falhou com ENOEXEC.</p>
+        <h3>Pendente</h3>
+        <p>Confirmar o console no Redmi, identificar a origem do c0000135 no aparelho e concluir o boot com processos filhos. EXE e MSI importados continuam simulados.</p>
+        <p>Veja o <a href="https://github.com/MigguelGG/EasyExe/blob/f612a6f42e3f38eebf5debec9448b11e508e41e9/docs/wine-loader.md">relatório técnico</a> e os <a href="https://github.com/MigguelGG/EasyExe/blob/f612a6f42e3f38eebf5debec9448b11e508e41e9/app/src/test/java/dev/easyexe/Box64Test.kt">testes de integração</a>.</p>
+      </article>
+
       <article id="v0-2-8" aria-labelledby="v0-2-8-title">
         <h2 id="v0-2-8-title">0.2.8</h2>
         <p class="meta"><time datetime="2026-12-31">2026-12-31</time> / <a href="https://github.com/MigguelGG/EasyExe/commit/26d89e8040f23b6eb78536298fc48060393b3214">26d89e8</a> / Sinais do wineserver</p>
