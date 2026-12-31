@@ -2,15 +2,16 @@
 Usage: python3 experiments/wine/notepad2-arm64.py QEMU BIONIC DEBIAN_ROOT NOTEPAD2
 Requires the debug Box64 APK, prepared Wine Lab and extracted Debian guest files.
 """
+import argparse
 import hashlib
 import os
 from pathlib import Path
+import re
 import resource
 import shlex
 import shutil
 import signal
 import subprocess
-import sys
 import tempfile
 import time
 import zipfile
@@ -30,8 +31,49 @@ def stop_relay(relay):
             continue
 
 
+def graphics(work, prefix, env, options):
+    auth = options.x11.resolve(strict=True)
+    if auth.stat().st_uid != os.getuid() or auth.stat().st_mode & 0o077:
+        raise SystemExit('Expected a private laboratory Xauthority file')
+    if options.registry:
+        for name in ('system.reg', 'user.reg', 'userdef.reg', '.update-timestamp'):
+            shutil.copyfile(options.registry / name, prefix / name)
+        print('Using registry from prepared host prefix', flush=True)
+    (prefix / 'drive_c/editor.txt').write_bytes(b'texto\n')
+    shim = work / 'compat.so'
+    subprocess.run(['cc', '-shared', '-fPIC', '-O2', '-nostdlib',
+                    Path(__file__).with_name('x11-compat.c'), '-o', shim], check=True)
+    fonts = work / 'fonts'
+    fonts.mkdir()
+    (fonts / 'DejaVuSans.ttf').symlink_to(Path('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf')
+                                         .resolve(strict=True))
+    config = work / 'fonts.conf'
+    config.write_text(f'<fontconfig><dir>{fonts}</dir><cachedir>{work}/cache</cachedir></fontconfig>')
+    env.update(FONTCONFIG_FILE=config, DISPLAY=':132', XAUTHORITY=auth,
+               BOX64_LD_PRELOAD=shim, BOX64_LOG='1', WINEDEBUG='+loaddll,+wineboot,+x11drv')
+
+
+def window(env):
+    def inspect(*args):
+        return subprocess.check_output(['xwininfo', *args], timeout=5, text=True,
+                                       env=dict(os.environ, DISPLAY=env['DISPLAY'],
+                                                XAUTHORITY=env['XAUTHORITY'], LC_ALL='C'))
+    tree = inspect('-root', '-tree')
+    match = re.search(r'(0x[0-9a-f]+) "editor.txt - Notepad2": \("notepad2.exe" "notepad2.exe"\)', tree)
+    if match and 'Map State: IsViewable' in inspect('-id', match[1]):
+        return match[0]
+    return None
+
+
 def main():
-    qemu, sysroot, deb, editor = [Path(arg).resolve(strict=True) for arg in sys.argv[1:]]
+    parser = argparse.ArgumentParser()
+    parser.add_argument('files', nargs=4, type=Path, metavar='PATH')
+    parser.add_argument('--x11', type=Path, help='private Xauthority from x11-relay.py')
+    parser.add_argument('--registry', type=Path, help='host-prefix.sh prefix, laboratory control only')
+    options = parser.parse_args()
+    if options.registry and not options.x11:
+        parser.error('--registry requires --x11')
+    qemu, sysroot, deb, editor = [file.resolve(strict=True) for file in options.files]
     if hashlib.sha256(editor.read_bytes()).hexdigest() != 'c6086336a827a9852ee5cf6f46ffb7b1fccf82f194132a0c8a217d1240654f9f':
         raise SystemExit('Expected official Notepad2 portable 4.2.25 x64')
     os.umask(0o077)
@@ -78,6 +120,12 @@ def main():
                BOX64_NORCFILES='1', BOX64_DYNACACHE='0', BOX64_SYSINFO_CACHED='1',
                BOX64_TRACE_FILE='stderr', BOX64_DYNAREC='0', BOX64_LOG='0',
                BOX64_SHOWSEGV='1', BOX64_SHOWBT='1')
+    program = [relay, env['WINELOADER'], r'C:\Notepad2.exe']
+    if options.x11:
+        graphics(work, prefix, env, options)
+        if window(env):
+            raise SystemExit('Use an empty disposable display')
+        program.append(r'C:\editor.txt')
     children = []
     try:
         with (work / 'server.log').open('wb') as log:
@@ -93,10 +141,24 @@ def main():
             else:
                 raise SystemExit('Server startup timeout')
             with (work / 'client.log').open('wb') as out:
-                client = subprocess.Popen([relay, env['WINELOADER'], r'C:\Notepad2.exe'],
+                client = subprocess.Popen(program,
                                           env=dict(env, WINELOADERNOEXEC='1'),
                                           stderr=out, start_new_session=True)
                 children.append(client)
+                if options.x11:
+                    deadline = time.monotonic() + 300
+                    while client.poll() is None and time.monotonic() < deadline:
+                        mapped = window(env)
+                        if mapped:
+                            print('IsViewable:', mapped, flush=True)
+                            (work / 'window.txt').write_text(mapped)
+                            time.sleep(10)
+                            if client.poll() is None and window(env) == mapped:
+                                print('Window remained mapped. Stopping laboratory processes.')
+                                return
+                            raise SystemExit('Window disappeared')
+                        time.sleep(2)
+                    raise SystemExit(f'Window not confirmed, client exit={client.poll()}')
                 print('Client exit:', client.wait(timeout=60), flush=True)
             print('Server exit:', server.wait(timeout=12))
     except subprocess.TimeoutExpired as exc:

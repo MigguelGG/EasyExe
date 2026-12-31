@@ -19,6 +19,7 @@ import dev.easyexe.service.runtime.Measurement
 import dev.easyexe.service.runtime.RuntimeReport
 import dev.easyexe.service.runtime.TestMode
 import dev.easyexe.service.runtime.WindowsProgram
+import dev.easyexe.service.runtime.X11Probe
 import dev.easyexe.service.runtime.androidRuntime
 import dev.easyexe.util.HomeShortcuts
 import dev.easyexe.util.documentName
@@ -131,6 +132,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val info = withContext(Dispatchers.IO) { Hardware.read(getApplication()) }
         diagnostics.deviceLines(info, snapshot).forEach { record(Event("[Sistema] $it")) }
         current = current.copy(canExport = true)
+    }
+
+    fun testDisplay(key: String) = perform {
+        val result = try {
+            withContext(Dispatchers.IO) { X11Probe.run(key) }
+        } catch (_: IOException) {
+            report("[X11] Sem resposta. Confira o servidor local e a chave.", error = true)
+            return@perform
+        }
+        report("[X11] $result")
     }
 
     fun checkRuntime() = perform {

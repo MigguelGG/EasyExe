@@ -220,6 +220,26 @@ private fun RuntimePanel(state: UiState, model: MainViewModel) {
         Text("O teste usa apenas o binário do APK. O código esperado é 42.", color = Muted, fontSize = 12.sp)
         HorizontalDivider(color = Line)
         Box64Panel(state, model)
+        HorizontalDivider(color = Line)
+        var key by remember { mutableStateOf("") }
+        Text("Termux:X11 · teste de janela sem Wine", fontSize = 12.sp)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = key,
+                onValueChange = { if (it.trim().matches(Regex("[a-fA-F0-9]{0,32}"))) key = it.trim() },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Password,
+                ),
+                label = { Text("Chave temporária do x11-server.py", fontSize = 11.sp) },
+            )
+            Action("TESTAR X11", enabled = !state.busy && key.length == 32) {
+                model.testDisplay(key)
+                key = ""
+            }
+        }
         state.diagnostic?.let { Text(it, fontSize = 12.sp) }
         HorizontalDivider(color = Line)
         Field("DEPENDÊNCIAS WINDOWS AUSENTES", runtime.missingForWindows.joinToString(" · "))

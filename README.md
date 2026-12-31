@@ -1,6 +1,6 @@
-# EasyExe 0.3.0
+# EasyExe 0.3.1
 
-O EasyExe organiza programas Windows no Android em modo paisagem. A versão de teste oferece **console x64 experimental** e mantém a simulação separada. O alvo gráfico oficial é o [Notepad2 portátil x64](https://www.flos-freeware.ch/notepad2.html). A edição e o salvamento foram validados somente no Linux x86-64 com Wine e Xvfb. O Android ainda não abre a janela do editor. A Alpha pública continua pendente.
+O EasyExe organiza programas Windows no Android em modo paisagem. A versão de teste oferece **console x64 experimental** e mantém a simulação separada. O alvo gráfico oficial é o [Notepad2 portátil x64](https://www.flos-freeware.ch/notepad2.html). A edição e o salvamento foram validados no Linux nativo e em ARM64 emulado com Box64, Bionic, Xvfb e registro preparado no Linux. O Android ainda não abre a janela do editor. A Alpha pública continua pendente.
 
 ## O que funciona
 
@@ -12,9 +12,10 @@ O EasyExe organiza programas Windows no Android em modo paisagem. A versão de t
 | Diagnósticos | ELF ARM64, Box64 x86-64 estático com interpretador ou Dynarec e ELF dinâmico com biblioteca compartilhada. |
 | Wine Lab | Wine 10.0 e prefixo mínimo de console. O console interno passou no Redmi na 0.2.9. O wineboot completo segue pendente no Android. |
 | CONSOLE X64 | Executa EXEs de console após confirmação do usuário. Teste de pai e filho aprovado em ARM64 emulado. Validação física desta versão pendente. |
+| TESTAR X11 | Em CONFIG, cria uma janela de diagnóstico sem Wine. Requer a ponte local e Termux:X11. Testado com Xvfb no laboratório. |
 | Atualizações | Consulta manual de Releases estáveis do GitHub. Sem atualização em segundo plano. |
 
-Veja [os testes da versão 0.3.0](docs/notepad2.md), [o histórico do Wine](docs/wine.md), [arquitetura do runtime](docs/runtime.md) e [teste Unix](docs/unix.md).
+Veja [o guia da janela X11 e os resultados da 0.3.1](docs/x11.md), [os testes da versão 0.3.0](docs/notepad2.md), [o histórico do Wine](docs/wine.md), [arquitetura do runtime](docs/runtime.md) e [teste Unix](docs/unix.md).
 
 ## Requisitos e instalação
 
