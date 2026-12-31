@@ -1,3 +1,46 @@
+# EasyExe 0.2.7 · Inicialização e diagnóstico do prefixo
+
+## Falha em aparelho físico
+
+Na 0.2.6, o Redmi Note 8 Pro com Android 10 registrou saída 139 do wineserver em 110 ms e, em outra tentativa, 98 ms. Houve socket, sem registro confirmado. O cliente foi interrompido pelo app (143). Nenhum processo atingiu o prazo. O stderr terminava em `E [truncado]`. O código 139 é compatível com SIGSEGV, mas os dados da 0.2.6 não identificam uma instrução nem comprovam qual sinal encerrou o processo.
+
+## O que mudou
+
+- O Wine 10.0 Debian em `server/request.c` cria o caminho do socket com bind antes de chmod, listen e registro do descritor. A 0.2.6 podia iniciar o cliente nesse intervalo. Agora o teste espera também a mensagem de início emitida em `server/main.c` após open_master_socket. Isso corrige a corrida de inicialização. A relação com a queda no Redmi está em aberto.
+- O teste usa `wineserver -f -p0 -d1` e lê as respostas de init_first_thread e init_process_done. O primeiro sucesso comprova comunicação. O segundo registra que o cliente anunciou a inicialização. Nenhum deles isoladamente comprova execução do PE. O teste mantém o requisito de saída 47, texto exato, registro, modo comprovado e saída 0 do servidor.
+- O app compacta marcadores de modo idênticos e conta as repetições. A detecção de fallback percorre todo o fluxo. A captura preserva os primeiros e últimos 4 KiB do stderr filtrado, com memória limitada. LOGS mostra até oito linhas de cada extremidade. A exportação de até 4 KiB só inclui indicadores técnicos, sem argumentos do protocolo, caminhos ou fluxo bruto.
+- Apenas no teste de prefixo, `BOX64_SHOWSEGV=1` e `BOX64_SHOWBT=1` solicitam o sinal e a pilha. A exportação distingue sinal observado de inferência pelo código. Um sinal observado pode ter sido tratado. Até quatro quadros disponíveis são resumidos por processo. A implementação Android de ShowNativeBT em [Box64 0.4.4](https://github.com/ptitSeb/box64/blob/2f130fab1d6e1a4ee8a71dc60cfdfcc839ad192a/src/os/backtrace.c) é vazia. O [tratador](https://github.com/ptitSeb/box64/blob/2f130fab1d6e1a4ee8a71dc60cfdfcc839ad192a/src/libtools/signals.c) pode emitir a pilha x64 emulada. A pilha ARM64 pode exigir o relatório de queda do Android.
+- O interpretador mantém o prefixo `wine10/p`. O teste opcional do Dynarec só é liberado após a prova de despacho na sessão. Usa `wine10/d`, com registro separado, sob o mesmo mutex e com as mesmas bibliotecas. Os APKs auxiliares permanecem os da 0.2.6.
+
+## Compatibilidade e reprodução
+
+A comparação com os símbolos do NDK 28.2.13676358 para ARM64 API 29 encontrou os 341 símbolos globais obrigatórios importados pelo executável Box64 nas interfaces libc, libdl e libm. Dos 139 símbolos globais importados pelo wineserver x64, dez não têm equivalente direto de mesmo nome nessas interfaces. O [patch local](../box64/easyexe-dispatch.patch) e os wrappers de libc e entrada do Box64 tratam errno, ctype, assert, getdelim, secure_getenv, conversões C23 e __libc_start_main. A comparação de nomes não comprova equivalência de ABI. O laboratório usa Bionic AOSP 14, sem o kernel, as políticas SELinux e a libc do Redmi.
+
+## Evidência da 0.2.7 em QEMU ARM64
+
+O [teste de integração](../app/src/test/java/dev/easyexe/Box64Test.kt) usou os arquivos reais dos APKs de teste. As três execuções confirmaram o modo, o socket, as duas respostas do servidor, o registro e `easyexe-windows-x64/1`. Nenhuma atingiu o timeout. O Wine continuou registrando erro ao tentar iniciar o wineboot completo.
+
+| Ensaio | Wineserver | Console x64 |
+| --- | --- | --- |
+| Criação no interpretador | 0 em 774 ms | 47 em 613 ms |
+| Reabertura no interpretador | 0 em 870 ms | 47 em 663 ms |
+| Criação isolada no Dynarec | 0 em 2.454 ms | 47 em 2.014 ms |
+
+Os tempos incluem emulação e compilação dinâmica a frio. Não permitem prever desempenho no aparelho. A reabertura conferiu a persistência de arquivo, marca de registro e identificador do servidor depois da limpeza dos componentes. A execução com Dynarec confirmou o isolamento.
+
+Em um controle descartável sem sortdefault.nls, o cliente saiu com 139 e o servidor com 0. Processar os 1.188.692 bytes de stderr com o código da 0.2.7 recuperou SIGSEGV, código 2 e o quadro x64 `wine-kernelbase+7f909`, sem o caminho privado. É um teste da captura de falhas do cliente. A queda do servidor no Redmi não foi reproduzida.
+
+Gradle local com JDK 17, SDK 35, 33 testes aprovados, sem omissões. Lint com zero erros e três avisos já existentes no app (orientação e armazenamento). Assinatura comum, alinhamento e conteúdo dos APKs verificados. EasyExe Debug com 9.962.112 bytes e mesmo certificado Debug local da 0.2.6. Os módulos Box64 e Wine Lab têm o mesmo SHA-256 das cópias locais da 0.2.6. O certificado de outra compilação do Actions pode ser diferente.
+
+## Como confirmar no Redmi
+
+1. Atualize somente o EasyExe se os certificados forem compatíveis. Não desinstale o app para contornar erro de assinatura, pois isso apaga os dados privados.
+2. Em CONFIG, prepare o Box64 se necessário. Execute TESTAR x86-64, TESTAR DYNAREC, TESTAR PREFIXO e PREFIXO DYNAREC, nessa ordem, sem limpar ou reiniciar entre eles. A preparação dos módulos e o teste x86-64 podem invalidar resultados anteriores.
+3. Use EXPORTAR RELATÓRIO e guarde o TXT antes de repetir. Se um modo passar, repita seu teste após fechar e reabrir o app e revalidar o modo. Não remova o prefixo entre as tentativas.
+4. Se o servidor sair com 139 e a pilha estiver ausente, em um computador com ADB autorizado use `adb logcat -b crash -d` logo após a queda. Compartilhe apenas o trecho do processo correspondente, removendo dados pessoais. Em alguns aparelhos o Android restringe a leitura.
+
+---
+
 # EasyExe 0.2.6 · Prefixo mínimo de console
 
 ## Diagnóstico do Redmi Note 8 Pro

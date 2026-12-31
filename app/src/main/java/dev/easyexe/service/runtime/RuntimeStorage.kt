@@ -94,10 +94,10 @@ internal class RuntimeStorage(
 
     // This dedicated diagnostic prefix never shares paths with the imported targets.
     private val lab = File(shared.parentFile, "wine10")
-    suspend fun <T> withWineHome(run: suspend (File) -> T): T {
+    suspend fun <T> withWineHome(dynarec: Boolean = false, run: suspend (File) -> T): T {
         check(freeBytes() >= reserve) { "Pouco espaço para o prefixo de teste." }
         privateDirectory(lab)
-        val prefix = privateDirectory(lab.resolve("p"))
+        val prefix = privateDirectory(lab.resolve(if (dynarec) "d" else "p"))
         val marker = prefix.resolve("wineserver")
         if (Files.exists(marker.toPath(), NOFOLLOW_LINKS)) {
             check(Files.isRegularFile(marker.toPath(), NOFOLLOW_LINKS) && marker.length() == 11L &&
@@ -107,7 +107,7 @@ internal class RuntimeStorage(
         removeDirectories(listOf(tmp))
         privateDirectory(tmp)
         try {
-            return run(lab)
+            return run(prefix)
         } finally {
             removeDirectories(listOf(tmp))
         }

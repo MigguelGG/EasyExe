@@ -17,6 +17,7 @@ internal data class ProcessResult(
     val timedOut: Boolean,
     val elapsedMs: Long = 0,
     val stoppedForServer: Boolean = false,
+    val wineTrace: WineTrace? = null,
 )
 
 private val wineVariables = setOf("WINEPREFIX", "WINEDLLPATH", "WINELOADER", "WINESERVER", "WINELOADERNOEXEC", "WINEDLLOVERRIDES")
@@ -28,7 +29,8 @@ internal class ProcessRunner(
 ) {
     suspend fun run(
         command: List<String>, directory: File, variables: Map<String, String> = emptyMap(),
-        timeoutMillis: Long = timeoutMs, serverFailed: () -> Boolean = { false },
+        trace: WineTrace? = null, timeoutMillis: Long = timeoutMs,
+        serverFailed: () -> Boolean = { false },
     ): ProcessResult = withContext(Dispatchers.IO) {
         val builder = ProcessBuilder(command).directory(directory)
         builder.environment().apply {
@@ -49,7 +51,7 @@ internal class ProcessRunner(
         try {
             child.outputStream.close()
             val out = Capture(child.inputStream)
-            val err = Capture(child.errorStream)
+            val err = Capture(child.errorStream, StderrCapture(trace))
             val budget = TimeUnit.MILLISECONDS.toNanos(timeoutMillis)
             val poll = TimeUnit.MILLISECONDS.toNanos(10)
             var timedOut = false
@@ -78,7 +80,7 @@ internal class ProcessRunner(
                 if (!stdoutRead && !stderrRead) child.waitFor(minOf(poll, remaining), TimeUnit.NANOSECONDS)
             }
             val elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - began)
-            ProcessResult(out.text(), err.text(), child.exitValue(), timedOut, elapsed, stoppedForServer)
+            ProcessResult(out.text(), err.text(), child.exitValue(), timedOut, elapsed, stoppedForServer, trace)
         } finally {
             if (child.isAlive) stop(child)
             child.inputStream.close()
@@ -95,7 +97,7 @@ internal class ProcessRunner(
         }
     }
 
-    private class Capture(private val input: InputStream) {
+    private class Capture(private val input: InputStream, private val stderr: StderrCapture? = null) {
         private val buffer = ByteArray(4096)
         private val data = ByteArrayOutputStream()
         private var truncated = false
@@ -107,14 +109,17 @@ internal class ProcessRunner(
             while (pending > 0) {
                 val count = input.read(buffer, 0, minOf(pending, buffer.size))
                 if (count <= 0) break
-                val keep = minOf(count, buffer.size - data.size())
-                data.write(buffer, 0, keep)
-                if (keep < count) truncated = true
+                if (stderr != null) stderr.write(buffer, count)
+                else {
+                    val keep = minOf(count, buffer.size - data.size())
+                    data.write(buffer, 0, keep)
+                    if (keep < count) truncated = true
+                }
                 pending -= count
             }
             return true
         }
 
-        fun text() = data.toString("UTF-8") + if (truncated) " [truncado]" else ""
+        fun text() = stderr?.finish() ?: data.toString("UTF-8") + if (truncated) " [truncado]" else ""
     }
 }

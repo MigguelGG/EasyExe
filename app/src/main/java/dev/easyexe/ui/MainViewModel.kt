@@ -52,6 +52,8 @@ data class UiState(
     val wine: String = "sem teste",
     val server: String = "sem teste",
     val prefix: String = "sem teste",
+    val prefixDynarec: String = "sem teste",
+    val dynarecPassed: Boolean = false,
     val updateMessage: String? = null,
     val releasePage: String? = null,
     val canExport: Boolean = false,
@@ -117,6 +119,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             wine = states.getValue(TestMode.WINE),
             server = states.getValue(TestMode.SERVER),
             prefix = states.getValue(TestMode.PREFIX),
+            prefixDynarec = states.getValue(TestMode.PREFIX_DYNAREC),
+            dynarecPassed = diagnostics.dynarecPassed,
         )
     }
 
@@ -154,6 +158,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun runServer() = runDiagnostic(TestMode.SERVER)
+    fun runPrefixDynarec() = runDiagnostic(TestMode.PREFIX_DYNAREC)
     fun runPrefix() = runDiagnostic(TestMode.PREFIX)
     fun removePrefix() = perform {
         runtime.removeLabPrefix()
@@ -179,6 +184,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val result = when (mode) {
                 TestMode.SERVER -> runtime.runWineServer()
                 TestMode.PREFIX -> runtime.runWinePrefix()
+                TestMode.PREFIX_DYNAREC -> runtime.runWinePrefix(dynarec = true)
                 TestMode.WINE -> runtime.runWineVersion()
                 TestMode.ARM64 -> runtime.runProbe()
                 TestMode.UNIX -> runtime.runUnix()

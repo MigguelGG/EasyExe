@@ -30,6 +30,7 @@ internal data class ProbeResult(
     val serverProcess: ProcessResult? = null,
     val prefixRegistry: Boolean? = null,
     val socketObserved: Boolean? = null,
+    val clientStarted: Boolean? = null,
 )
 
 internal class RuntimeManager(
@@ -42,6 +43,7 @@ internal class RuntimeManager(
 ) {
     private val mutex = Mutex()
     private var interpreted: DataPack? = null
+    private var dynarecChecked: DataPack? = null
 
     private fun verifiedModule(): Box64Package {
         check(device.supportsArm64) { "Box64 requer Android ARM64." }
@@ -115,8 +117,9 @@ internal class RuntimeManager(
         execute(WineServerVersion(test), module.wineServerCommand(test, versionOnly = true), test.root)
     }
 
-    suspend fun runWinePrefix() = wineTest(server = true, prefix = true) { module, test ->
-        storage.withWineHome { home -> WinePrefix(home).attempt(test, module, runner) }
+    suspend fun runWinePrefix(dynarec: Boolean = false) = wineTest(server = true, prefix = true) { module, test ->
+        check(!dynarec || dynarecChecked == module.stamp) { "Valide o Dynarec nesta sessão." }
+        storage.withWineHome(dynarec) { prefix -> WinePrefix(prefix, dynarec).attempt(test, module, runner) }
     }
 
     suspend fun removeLabPrefix() = mutex.withLock {
@@ -143,6 +146,7 @@ internal class RuntimeManager(
     private suspend fun runGuest(backend: RuntimeBackend): ProbeResult = mutex.withLock {
         withContext(Dispatchers.IO) {
             val baseline = backend is Box64Probe && !backend.dynarec
+            if (backend is Box64Probe) dynarecChecked = null
             if (baseline) interpreted = null
             val module = verifiedModule()
             check(storage.contains(module.stamp)) { "Prepare o módulo Box64 primeiro." }
@@ -150,6 +154,7 @@ internal class RuntimeManager(
             val command = if (backend === UnixProbe) module.unixCommand() else module.command()
             val result = execute(backend, command)
             if (baseline && result.passed) interpreted = module.stamp
+            if (backend is Box64Probe && backend.dynarec && result.passed) dynarecChecked = module.stamp
             result
         }
     }

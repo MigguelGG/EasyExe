@@ -1,0 +1,105 @@
+package dev.easyexe.service.runtime
+
+/** Parse before the head/tail cut. Only fixed labels, offsets and addresses may leave the device. */
+internal class WineTrace {
+    @Volatile var started = false
+        private set
+    private var connected = false
+    private var initialized = false
+    private var request: String? = null
+    private var reply: String? = null
+    private var fault: String? = null
+    private val frames = linkedSetOf<String>()
+    private val errors = linkedSetOf<String>()
+    private val markers = mutableSetOf<String>()
+    private var repeats = 0
+
+    fun confirms(dynarec: Boolean) = markers == setOf(if (dynarec) DISPATCH else INTERPRETER)
+
+    // Do not retain Wine protocol arguments (paths, registry data, etc.).
+    fun consume(line: String): Boolean {
+        if (line == INTERPRETER || line == DISPATCH || line == FALLBACK) {
+            if (markers.add(line)) return true
+            repeats++
+            return false
+        }
+        if (line.startsWith("wineserver: starting")) started = true
+        if (line.length > 6 && line[4] == ':') {
+            val match = protocol.find(line)
+            if (match != null) {
+                val operation = match.groupValues[1]
+                request = operation.takeIf { it in knownRequests } ?: "outra"
+                reply = match.groupValues[2].takeIf { it in knownStatus }
+                if (reply == "0") {
+                    if (operation == "init_first_thread") connected = true
+                    if (operation == "init_process_done") initialized = true
+                }
+                return false
+            }
+            if (descriptor.containsMatchIn(line)) return false
+        }
+        if (fault == null && ("SIGSEGV" in line || "Signal 11" in line || "signal 11" in line)) {
+            fault = when {
+                "SIGSEGV @" in line -> "SIGSEGV" + fields.findAll(line).take(3).joinToString("") { " " + it.value }
+                "uncaught target signal 11" in line -> "SIGSEGV (QEMU)"
+                "Signal 11:" in line -> "sinal 11 reportado" + fields.findAll(line).take(3).joinToString("") { " " + it.value }
+                else -> null
+            }
+        }
+        if (frames.size < 4 && "BT: " in line) {
+            val kind = when {
+                "EmulatedBT: " in line -> "x64"
+                "NativeBT: " in line -> "ARM"
+                else -> return true
+            }
+            val frame = line.substringAfter("BT: ")
+            val relative = moduleOffset.find(frame)?.value
+            val pc = address.findAll(frame).lastOrNull()?.value
+            if (relative != null || pc != null) frames.add("$kind ${relative ?: pc}")
+        }
+        if ("Permission denied" in line || "Operation not permitted" in line) errors.add("acesso negado")
+        if ("failed to load l_intl.nls" in line) errors.add("l_intl.nls ausente")
+        if ("c0000135" in line) errors.add("c0000135")
+        if ("Connection refused" in line) errors.add("conexão recusada")
+        if ("failed to start wineboot" in line) errors.add("wineboot incompleto")
+        return true
+    }
+
+    fun describe(server: Boolean, exit: Int): String = buildList {
+        add(if (server) "wineserver" else "console")
+        add(when {
+            confirms(false) -> "interpretador"
+            confirms(true) -> "Dynarec"
+            FALLBACK in markers -> "fallback"
+            else -> "modo incerto"
+        })
+        if (repeats > 0) add("repetições=$repeats")
+        if (server) {
+            add("início=$started")
+            add("init_first_thread=$connected")
+            add("init_process_done=$initialized")
+            request?.let { add("última operação=$it" + (reply?.let { code -> " ($code)" } ?: "")) }
+        }
+        addAll(errors)
+        if (fault != null) add("observado=$fault")
+        else if (exit == 139) add("139 compatível com SIGSEGV, sinal não confirmado")
+        if (frames.isNotEmpty()) add("BT=" + frames.joinToString(" > "))
+        else if (exit == 139) add("BT indisponível")
+    }.joinToString(" · ")
+
+    private companion object {
+        const val INTERPRETER = "EasyExe: interpreter"
+        const val DISPATCH = "EasyExe: dispatch arm64"
+        const val FALLBACK = "EasyExe: fallback"
+        val knownRequests = setOf("init_first_thread", "init_process_done", "create_key", "open_key",
+            "set_key_value", "get_key_value", "open_mapping", "create_mapping", "get_mapping_info",
+            "map_image_view", "get_handle_fd", "create_file", "new_process", "terminate_process", "select")
+        val knownStatus = setOf("0", "ACCESS_DENIED", "INVALID_PARAMETER", "NO_MEMORY", "NOT_IMPLEMENTED",
+            "OBJECT_NAME_NOT_FOUND", "OBJECT_PATH_NOT_FOUND", "INVALID_HANDLE", "DISK_FULL")
+        val protocol = Regex("""^[0-9a-f]{4}: ([a-z_0-9]+)\((?:\) = ([A-Z0-9_]+)\b)?""")
+        val descriptor = Regex("""^[0-9a-f]{4}: \*fd\* """)
+        val fields = Regex("""\b(?:x64pc|RIP|si_addr|code)=(?:0x[0-9a-f]{1,16}|-?[0-9]{1,4})\b""")
+        val address = Regex("""0x[0-9a-f]{1,16}\b""")
+        val moduleOffset = Regex("""(?:wineserver64|wine64|libwine_server\.so|libeasyexe_box64\.so|ntdll\.so|wine-(?:kernelbase|kernel32|ntdll))\+(?:0x)?[0-9a-f]{1,16}\b""")
+    }
+}

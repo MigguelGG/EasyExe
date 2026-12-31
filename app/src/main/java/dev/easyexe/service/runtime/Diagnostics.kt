@@ -4,7 +4,8 @@ import dev.easyexe.BuildConfig
 
 internal enum class TestMode(val label: String) {
     ARM64("ARM64"), INTERPRETER("Interpretador"), DYNAREC("Dynarec"), UNIX("Unix dinâmico"),
-    WINE("Wine Lab · versão"), SERVER("wineserver · versão"), PREFIX("Prefixo de teste")
+    WINE("Wine Lab · versão"), SERVER("wineserver · versão"), PREFIX("Prefixo de teste"),
+    PREFIX_DYNAREC("Prefixo Dynarec")
 }
 
 /** The export schema cannot contain paths, log entries, process streams or exception messages. */
@@ -18,8 +19,11 @@ internal data class Measurement(
     val registry: Boolean? = null,
     val serverMs: Long? = null,
     val socketObserved: Boolean? = null,
+    val clientStarted: Boolean? = null,
     val stoppedForServer: Boolean = false,
     val winebootFailed: Boolean = false,
+    private val serverTrace: String? = null,
+    private val clientTrace: String? = null,
 ) {
     enum class Status(val label: String) {
         PASSED("aprovado"), FAILED("não confirmado"), CANCELLED("cancelado"), ERROR("erro no diagnóstico")
@@ -29,9 +33,13 @@ internal data class Measurement(
         if (result.passed) Status.PASSED else Status.FAILED,
         result.process.elapsedMs, result.process.exitCode, result.process.timedOut,
         result.serverProcess?.exitCode, result.serverProcess?.timedOut, result.prefixRegistry,
-        result.serverProcess?.elapsedMs, result.socketObserved, result.process.stoppedForServer,
+        result.serverProcess?.elapsedMs, result.socketObserved, result.clientStarted, result.process.stoppedForServer,
         result.serverProcess != null && "failed to start wineboot" in result.process.stderr,
+        result.serverProcess?.let { it.wineTrace?.describe(true, it.exitCode) },
+        if (result.clientStarted == true) result.process.wineTrace?.describe(false, result.process.exitCode) else null,
     )
+
+    fun details() = listOfNotNull(serverTrace, clientTrace)
 
     fun describe(): String = buildString {
         append(if (registry == true && status == Status.FAILED) "parcial · registro presente" else status.label)
@@ -39,7 +47,7 @@ internal data class Measurement(
             append(" · servidor=$serverExit · $serverMs ms · timeout=$serverTimeout")
             append(" · socket=$socketObserved · registro=$registry")
         }
-        if (socketObserved == false) append(" · cliente não iniciado")
+        if (clientStarted == false) append(" · cliente não iniciado")
         else if (exit != null) append(" · exit=$exit · $elapsedMs ms · timeout=$timeout")
         if (stoppedForServer) append(" · cliente interrompido por falha do servidor")
         if (winebootFailed) append(" · wineboot incompleto")
@@ -52,6 +60,7 @@ internal class Diagnostics {
 
     fun record(mode: TestMode, measurement: Measurement) {
         if (mode == TestMode.INTERPRETER) resetBox64()
+        if (mode == TestMode.DYNAREC) measurements.remove(TestMode.PREFIX_DYNAREC)
         measurements[mode] = measurement
     }
 
@@ -66,6 +75,7 @@ internal class Diagnostics {
         measurements.remove(TestMode.WINE)
         measurements.remove(TestMode.SERVER)
         measurements.remove(TestMode.PREFIX)
+        measurements.remove(TestMode.PREFIX_DYNAREC)
     }
 
     fun clear() {
@@ -89,6 +99,7 @@ internal class Diagnostics {
         it in setOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64", "riscv64")
     } ?: "ABI indisponível"
 
+    val dynarecPassed get() = measurements[TestMode.DYNAREC]?.status == Measurement.Status.PASSED
     val interpreterPassed get() = measurements[TestMode.INTERPRETER]?.status == Measurement.Status.PASSED
 
     fun states() = TestMode.entries.associateWith {
@@ -100,7 +111,12 @@ internal class Diagnostics {
         return buildString {
             appendLine("EasyExe ${BuildConfig.VERSION_NAME} · Diagnóstico local")
             deviceLines(info, report).forEach { appendLine(it) }
-            states().forEach { (mode, status) -> appendLine("${mode.label} · $status") }
+            states().forEach { (mode, status) ->
+                appendLine("${mode.label} · $status")
+                measurements[mode]?.details()?.forEach { detail ->
+                    appendLine(if (detail.length > 520) detail.take(517) + "..." else detail)
+                }
+            }
         }.toByteArray().also { check(it.size <= 4096) { "Relatório excede 4 KiB." } }
     }
 }

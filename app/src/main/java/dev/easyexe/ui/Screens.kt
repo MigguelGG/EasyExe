@@ -296,7 +296,7 @@ private fun Box64Panel(state: UiState, model: MainViewModel) {
         if (wine.verified) {
             val ready = !state.busy && state.interpreterPassed && runtime.interpreterApproved
             if (runtime.wineServerAvailable) {
-                Text("wineserver · ${state.server}\nPrefixo · ${state.prefix}", fontSize = 12.sp)
+                Text("wineserver · ${state.server}\nPrefixo · ${state.prefix}\nPrefixo Dynarec · ${state.prefixDynarec}", fontSize = 12.sp)
                 Text("Prefixo mínimo · console x64 de teste · sem wineboot completo.",
                     color = Muted, fontSize = 12.sp)
             } else Text("Atualize Wine Lab e Box64 para testar o servidor.", color = Muted, fontSize = 12.sp)
@@ -306,6 +306,8 @@ private fun Box64Panel(state: UiState, model: MainViewModel) {
                 if (runtime.wineServerAvailable) {
                     Action("TESTAR SERVIDOR", enabled = ready, onClick = model::runServer)
                     Action("TESTAR PREFIXO", enabled = ready, onClick = model::runPrefix)
+                    Action("PREFIXO DYNAREC", enabled = ready && state.dynarecPassed,
+                        onClick = model::runPrefixDynarec)
                 }
                 Action("GERENCIAR WINE", enabled = !state.busy) { manage(WinePackage.ID) }
             }
@@ -316,7 +318,7 @@ private fun Box64Panel(state: UiState, model: MainViewModel) {
         Action("REMOVER PREFIXO DE TESTE", danger = true, enabled = !state.busy) { confirm = true }
         if (confirm) AlertDialog(
             onDismissRequest = { confirm = false },
-            title = { Text("Remover o prefixo de teste do Wine Lab?") },
+            title = { Text("Remover os prefixos de teste do Wine Lab?") },
             text = { Text("Os itens importados e o Workspace serão preservados.") },
             confirmButton = { TextButton(onClick = { confirm = false; model.removePrefix() }) { Text("REMOVER") } },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("CANCELAR") } },

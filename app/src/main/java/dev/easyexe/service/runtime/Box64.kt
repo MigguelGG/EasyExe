@@ -50,7 +50,7 @@ internal class Box64Package(directory: File, manifest: Properties) {
     fun wineServerCommand(test: WineVersion, versionOnly: Boolean): List<String> {
         check(supportsWineServer) { "Atualize o Box64 para testar o servidor." }
         return listOf(engine.absolutePath, test.server) +
-            if (versionOnly) listOf("--version") else listOf("-f", "-p0", "-d0")
+            if (versionOnly) listOf("--version") else listOf("-f", "-p0", "-d1")
     }
 
     fun wineConsoleCommand(test: WineVersion): List<String> {
@@ -85,6 +85,7 @@ internal class Box64Probe(val dynarec: Boolean) : RuntimeBackend {
         result.stdout == "easyexe-x86_64/1\n" && confirmedMode(result)
 
     fun confirmedMode(result: ProcessResult): Boolean {
+        result.wineTrace?.let { return !result.timedOut && it.confirms(dynarec) }
         val lines = result.stderr.lineSequence().toSet()
         return !result.timedOut && !result.stderr.endsWith(" [truncado]") && "EasyExe: fallback" !in lines &&
             ("EasyExe: dispatch arm64" in lines) == dynarec &&
