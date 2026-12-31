@@ -41,6 +41,7 @@ cat > "$assets/box64.properties" <<MANIFEST
 version=0.4.4
 wineLoader=1
 wineServer=1
+wineSigaction=1
 sha256=$(sha256sum "$engine" | cut -d' ' -f1)
 guestSha256=$(sha256sum "$guest" | cut -d' ' -f1)
 unixSha256=$(sha256sum "$unix" | cut -d' ' -f1)

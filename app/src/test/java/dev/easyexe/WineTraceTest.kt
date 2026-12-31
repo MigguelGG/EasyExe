@@ -36,6 +36,24 @@ class WineTraceTest {
         assertTrue(trace.describe(true, 139).contains("ACCESS_DENIED"))
     }
 
+    @Test fun signalAndAffinityEvidenceCannotHideFallbackOrLeakSignalPayload() {
+        val trace = WineTrace()
+        trace.consume("EasyExe: dispatch arm64")
+        trace.consume("EasyExe: glibc SIGCHLD installed")
+        trace.consume("EasyExe: affinity denied")
+        assertFalse(trace.consume("[BOX64] Signal 17: si_addr=0xabc987, TRAPNO=0, ERR=0"))
+        trace.consume("EasyExe: fallback missing")
+        trace.consume("EasyExe: fallback")
+        trace.consume("[BOX64] Signal 11: si_addr=0x110016007, TRAPNO=14, ERR=21, RIP=0x110016007")
+        val detail = trace.describe(true, 139)
+        assertFalse(trace.confirms(true))
+        assertTrue(detail.contains("motivo=missing"))
+        assertTrue(detail.contains("afinidade=negada"))
+        assertTrue(detail.contains("SIGCHLD=true"))
+        assertFalse(detail.contains("abc987"))
+        assertTrue(detail.contains("RIP=0x110016007"))
+    }
+
     @Test fun noTruncationAtExactCapacity() {
         for (n in listOf(4095, 4096, 4097, 8191, 8192)) {
             val data = "a".repeat(n - 1) + "b"

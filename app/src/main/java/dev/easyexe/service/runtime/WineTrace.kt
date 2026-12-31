@@ -4,6 +4,11 @@ package dev.easyexe.service.runtime
 internal class WineTrace {
     @Volatile var started = false
         private set
+    @Volatile var childHandler = false
+        private set
+    private var childSignal = false
+    private var affinity: String? = null
+    private var fallbackReason: String? = null
     private var connected = false
     private var initialized = false
     private var request: String? = null
@@ -21,6 +26,22 @@ internal class WineTrace {
         if (line == INTERPRETER || line == DISPATCH || line == FALLBACK) {
             if (markers.add(line)) return true
             repeats++
+            return false
+        }
+        when (line) {
+            "EasyExe: glibc SIGCHLD installed" -> childHandler = true
+            "EasyExe: affinity ok" -> affinity = "ok"
+            "EasyExe: affinity denied" -> affinity = "negada"
+            "EasyExe: affinity error" -> affinity = "erro"
+            "EasyExe: fallback forced", "EasyExe: fallback missing", "EasyExe: fallback incomplete",
+            "EasyExe: fallback step", "EasyExe: fallback trap" -> {
+                if (fallbackReason == null) fallbackReason = line.substringAfterLast(' ')
+                return false
+            }
+        }
+        // si_addr for SIGCHLD may contain a UID/PID. Never retain it in the report.
+        if ("Signal 17: si_addr=" in line) {
+            childSignal = true
             return false
         }
         if (line.startsWith("wineserver: starting")) started = true
@@ -70,12 +91,16 @@ internal class WineTrace {
         add(when {
             confirms(false) -> "interpretador"
             confirms(true) -> "Dynarec"
-            FALLBACK in markers -> "fallback"
+            FALLBACK in markers -> if (DISPATCH in markers) "Dynarec + fallback" else "fallback"
             else -> "modo incerto"
         })
+        fallbackReason?.let { add("motivo=$it") }
         if (repeats > 0) add("repetições=$repeats")
         if (server) {
             add("início=$started")
+            add("sigaction=$childHandler")
+            add("SIGCHLD=$childSignal")
+            add("afinidade=${affinity ?: "sem leitura"}")
             add("init_first_thread=$connected")
             add("init_process_done=$initialized")
             request?.let { add("última operação=$it" + (reply?.let { code -> " ($code)" } ?: "")) }

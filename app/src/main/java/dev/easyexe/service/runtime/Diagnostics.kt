@@ -90,7 +90,7 @@ internal class Diagnostics {
             "GPU ${info.gpu} · RAM ${info.ramMiB?.let { "$it MiB" } ?: "indisponível"} · " +
                 "Livre ${report.freeBytes / 1048576} MiB",
             "Wine Lab ${report.wineLab.version ?: "indisponível"} · servidor ${if (report.wineServerAvailable) "disponível" else "indisponível"}",
-            "Box64 ${report.box64.version ?: "indisponível"} · " +
+            "Box64 ${report.box64.version ?: "indisponível"} · sigaction glibc=${report.wineSignals} · " +
                 if (report.prepared) "preparado" else "sem preparação",
         )
     }

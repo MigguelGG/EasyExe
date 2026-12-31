@@ -79,13 +79,14 @@ internal class WinePrefix(private val prefix: File, private val dynarec: Boolean
             }
             // bind() makes the path visible before listen(). Wine 10 prints its -d1
             // startup message only after open_master_socket() has returned.
+            // Do not start the client before the server has installed its guest SIGCHLD handler.
             var socket = false
             while (!foreground.isCompleted) {
                 socket = socketCreated()
-                if (socket && serverTrace.started) break
+                if (socket && serverTrace.started && serverTrace.childHandler) break
                 delay(20)
             }
-            val ready = socket && serverTrace.started && !foreground.isCompleted
+            val ready = socket && serverTrace.started && serverTrace.childHandler && !foreground.isCompleted
             val client = if (!ready) null else runner.run(
                 module.wineConsoleCommand(test), temp, env + ("WINELOADERNOEXEC" to "1"),
                 trace = WineTrace(), timeoutMillis = 10_000, serverFailed = failed::get,

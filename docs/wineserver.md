@@ -1,3 +1,54 @@
+# EasyExe 0.2.8 · Sinais no primeiro pedido ao wineserver
+
+## Evidência do Redmi e reprodução da falha
+
+Na 0.2.7, o Redmi Note 8 Pro (Android 10, API 29) registrou o socket e o início do servidor. A última operação foi `init_first_thread`, sem resposta de sucesso. Nos dois modos o servidor saiu com 139, com sinal 11, RIP e endereço de falha iguais a `0x110016007`. O cliente foi interrompido pelo gerenciador. O relatório do aparelho não informa qual sinal antecedeu a queda.
+
+O código Wine Debian 10.0~repack-6 em `server/thread.c` recebe os descritores de resposta e espera, instala os IDs Unix e, para o primeiro processo sem pai, chama `get_thread_affinity`. A função pede a máscara real do TID com sched_getaffinity. No ELF distribuído, a chamada em 0x59ebe passa 128 bytes, compatíveis com cpu_set_t em ambas as ABIs. O [Box64 usado pelo projeto](https://github.com/ptitSeb/box64/blob/2f130fab1d6e1a4ee8a71dc60cfdfcc839ad192a/src/wrapped/wrappedlibc.c) tentava inspecionar o outro processo via ptrace antes da consulta de afinidade. Um attach bem-sucedido pode gerar SIGCHLD quando o processo rastreado para. É uma explicação plausível para o momento da falha no Redmi. A origem do sinal no aparelho não foi observada diretamente.
+
+A causa reproduzida é uma incompatibilidade da estrutura sigaction. [Box64 em Android](https://github.com/ptitSeb/box64/blob/2f130fab1d6e1a4ee8a71dc60cfdfcc839ad192a/src/include/signals.h) esperava o layout da Bionic também ao receber uma estrutura glibc do wineserver. A comparação compilada com glibc x86-64 e NDK 28.2.13676358 para ARM64 API 29 deu os seguintes deslocamentos em bytes.
+
+| Estrutura | Tamanho | Tratador | Máscara | Flags | Restaurador |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| glibc x86-64 | 152 | 0 | 8 | 136 | 144 |
+| Bionic ARM64 | 32 | 8 | 16 | 0 | 24 |
+
+Em `server/signal.c`, init_signals monta a máscara dos sinais 1, 2, 3, 14, 15, 17, 29 e 33. Com o bit de índice `sinal - 1` para cada um, a máscara vale precisamente `0x110016007`. O ensaio com sigaddset da Bionic confirmou o valor. O código antigo lia os primeiros oito bytes dessa máscara como ponteiro para o tratador. Ao entregar SIGCHLD ao servidor anterior já em escuta, o Box64 tentou executar a máscara. O log indicou uma página sem permissão de execução (0xecec, TRAPNO=14, ERR=21). O tratamento subsequente de SIGSEGV também usava a estrutura incorreta.
+
+No ensaio controlado, o servidor da revisão 4 morreu com SIGSEGV nos dois modos. O interpretador não registrou fallback. O Dynarec registrou 1.988 passagens para o interpretador. A sequência começou na entrega de SIGCHLD e repetiu o mesmo RIP inválido. Sem um bloco de código utilizável, o [despachante](https://github.com/ptitSeb/box64/blob/2f130fab1d6e1a4ee8a71dc60cfdfcc839ad192a/src/dynarec/dynarec.c) pode executar um passo no interpretador. A revisão 4 não distinguia cada ramo de fallback. Não há evidência de falha da GPU ou de necessidade de liberar execução nessa página.
+
+## Correção
+
+O [adaptador da revisão 5](../box64/easyexe-dispatch.patch) converte a estrutura glibc na fronteira de sigaction e __sigaction para o Wine Debian selecionado. Preserva o tratador, flags, restaurador e os 64 bits de sinais do Linux, converte a resposta quando solicitada e mantém o caminho interno de rt_sigaction separado. Não ignora SIGCHLD ou SIGSEGV. Sem deslocamento ou limite virtual de CPUs, as operações de afinidade passam diretamente para a Bionic. Não se fixa uma máscara nem se converte uma recusa do kernel em sucesso.
+
+O gerenciador exige a revisão com o adaptador para os testes de prefixo. O cliente aguarda o socket, a mensagem de escuta e o registro do tratador de SIGCHLD. O relatório identifica o adaptador, sinal observado, afinidade e motivo de fallback quando emitido, sem exportar o conteúdo de siginfo de SIGCHLD. O critério do Dynarec continua rejeitando fallback. Os testes anteriores de ELF e de versão continuam disponíveis com os módulos compatíveis.
+
+## Validação em laboratório
+
+Usamos Linux, QEMU ARM64, Bionic AOSP 14 e os componentes dos APKs. O [controle das estruturas](../experiments/wine/signal-abi.c) foi compilado para glibc x64 e para Android ARM64 API 29. A biblioteca de ligação da API 29 exporta sigaction, sched_getaffinity e sched_setaffinity. Este teste não reproduz todas as condições do Android 10 físico.
+
+Repetindo a entrega de SIGCHLD com a revisão 5 já em escuta, nos dois modos houve leitura da afinidade, resposta 0 para init_first_thread e init_process_done, console Windows x64 com stdout `easyexe-windows-x64/1` e saída 47, e servidor com saída 0. Nenhum dos servidores registrou fallback ou SIGSEGV. O [teste automatizado](../app/src/test/java/dev/easyexe/Box64Test.kt) compara a execução normal e a entrega de SIGCHLD ao próprio processo QEMU via /bin/kill, somente no host. O wineboot completo permanece pendente. O executável de console é o teste fixo do projeto, sem alteração no tratamento simulado de importações.
+
+Compilação Debug local aprovada com 36 testes, sem omissões. Lint sem erros, com três avisos anteriores sobre orientação e armazenamento. Assinatura comum, alinhamento e conteúdo verificados. EasyExe com 9.874.920 bytes, Box64 com 5.810.076 bytes e Wine Lab inalterado com 7.545.575 bytes.
+
+## Teste nos três aparelhos
+
+Nenhum dos três aparelhos foi conectado para validar a 0.2.8. O procedimento é o mesmo nos três, com atenção às diferenças de sistema e ABI.
+
+| Aparelho | O que conferir |
+| --- | --- |
+| Redmi Note 8 Pro | Compare com o relatório da 0.2.7 no Android 10. Verifique se a primeira resposta chega e se o RIP antigo desapareceu. |
+| Galaxy A22 | Confira a variante e o suporte do Android a processos ARM64. Um SoC de 64 bits pode rodar um sistema de 32 bits. Nesse caso, registre a incompatibilidade de ABI. |
+| Galaxy S21 FE | Registre modelo, versão do Android, plataforma e GPU detectados. Compare os dois modos sem presumir a variante do SoC. |
+
+1. Instale EasyExe 0.2.8 e Box64 0.4.4-5 da mesma assinatura. O Wine Lab 10.0-3 pode ser mantido se a assinatura coincidir. Não desinstale o app principal em caso de conflito de assinatura. Seus dados privados seriam apagados.
+2. Abra CONFIG e use VERIFICAR e PREPARAR BOX64. Teste x86-64 e depois DYNAREC. Se o Dynarec falhar, continue com o prefixo interpretado.
+3. Execute TESTAR PREFIXO e depois PREFIXO DYNAREC quando disponível. Exporte o TXT antes de reiniciar, limpar ou refazer o teste x86-64. Guarde um arquivo por aparelho e sessão.
+4. Confira `sigaction=true`, `afinidade=ok`, `init_first_thread=true`, `init_process_done=true`, registro presente, servidor 0, console 47 e ausência de timeout. O campo `SIGCHLD` indica entrega observada. Pode ser falso numa execução normal, pois o caminho de afinidade não precisa mais de ptrace. Não envie sinais manualmente ao aparelho.
+5. Feche e reabra o app sem remover o prefixo. Revalide x86-64 e Dynarec e repita os dois testes de prefixo. Em caso de nova falha, preserve o TXT, o último pedido e o motivo do fallback. Se o telefone permitir, guarde o trecho da queda em `adb logcat -b crash -d`, removendo dados pessoais.
+
+---
+
 # EasyExe 0.2.7 · Inicialização e diagnóstico do prefixo
 
 ## Falha em aparelho físico

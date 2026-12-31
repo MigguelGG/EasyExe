@@ -215,3 +215,127 @@
 +#endif
      return getenv(name);
  }
+--- a/src/dynarec/dynarec.c
++++ b/src/dynarec/dynarec.c
+@@ -2,4 +2,5 @@
+ #include <stdlib.h>
+ #include <unistd.h>
++#include <string.h>
+ #include <errno.h>
+ 
+@@ -263,4 +264,6 @@
+                 (void)write(2, mode, sizeof(mode)-1);
+             else {
++                static const char why[] = "EasyExe: fallback forced\n";
++                (void)write(2, why, sizeof(why)-1);
+                 static const char fallback[] = "EasyExe: fallback\n";
+                 (void)write(2, fallback, sizeof(fallback)-1);
+@@ -300,4 +303,12 @@
+                         dynarec_log(LOG_DEBUG, "%04d|Running Interpreter @%p, emu=%p (skip=%d)\n", GetTID(), (void*)R_RIP, emu, skip);
+                 }
++                static _Thread_local int explained;
++                if (!explained) {
++                    explained = 1;
++                    const char* why = ACCESS_FLAG(F_TF) ? "EasyExe: fallback trap\n" :
++                        skip ? "EasyExe: fallback step\n" :
++                        !block ? "EasyExe: fallback missing\n" : "EasyExe: fallback incomplete\n";
++                    (void)write(2, why, strlen(why));
++                }
+                 skip = 0;
+                 if (BOX64ENV(dynarec_test))
+--- a/src/wrapped/wrappedlibc.c
++++ b/src/wrapped/wrappedlibc.c
+@@ -4924,6 +4924,70 @@
+ EXPORT long my___sysconf(x64emu_t* emu, int what) __attribute__((alias("my_sysconf")));
+ 
++#ifdef ANDROID
++// The guest passes a glibc x86-64 sigaction, not a Bionic or kernel action.
++// Keep Box64's internal my_sigaction ABI (also used by rt_sigaction) intact.
++typedef struct {
++    uintptr_t handler;
++    uint64_t mask[16];
++    uint32_t flags;
++    uint32_t padding;
++    void (*restorer)(void);
++} easyexe_glibc_action_t;
++_Static_assert(offsetof(easyexe_glibc_action_t, mask) == 8 &&
++               offsetof(easyexe_glibc_action_t, flags) == 136 &&
++               offsetof(easyexe_glibc_action_t, restorer) == 144 &&
++               sizeof(easyexe_glibc_action_t) == 152 && sizeof(sigset_t) == 8,
++               "Expected glibc x64 guest and Bionic LP64 host");
++
++#endif
++
++EXPORT int my_easyexe_sigaction(x64emu_t* emu, int sig, const void* act, void* old)
++{
++#ifndef ANDROID
++    return my_sigaction(emu, sig, act, old);
++#else
++    if (!easyexe_debian_wine()) return my_sigaction(emu, sig, act, old);
++    const easyexe_glibc_action_t* guest = act;
++    x64_sigaction_t in = {0}, out = {0};
++    if (guest) {
++        memcpy(&in._u, &guest->handler, sizeof(in._u));
++        // Linux uses the low 64 signal bits. The remaining glibc words are padding.
++        memcpy(&in.sa_mask, guest->mask, sizeof(in.sa_mask));
++        in.sa_flags = guest->flags;
++        in.sa_restorer = guest->restorer;
++    }
++    int ret = my_sigaction(emu, sig, act ? &in : NULL, old ? &out : NULL);
++    if (!ret && old) {
++        easyexe_glibc_action_t previous = {0};
++        memcpy(&previous.handler, &out._u, sizeof(previous.handler));
++        memcpy(previous.mask, &out.sa_mask, sizeof(out.sa_mask));
++        previous.flags = out.sa_flags;
++        previous.restorer = out.sa_restorer;
++        memcpy(old, &previous, sizeof(previous));
++    }
++    if (!ret && act && sig == SIGCHLD) {
++        static const char msg[] = "EasyExe: glibc SIGCHLD installed\n";
++        (void)write(2, msg, sizeof(msg)-1);
++    }
++    return ret;
++#endif
++}
++
+ EXPORT int my_sched_getaffinity(x64emu_t* emu, pid_t pid, size_t sz, cpu_set_t* mask)
+ {
++#ifdef ANDROID
++    // Wine Lab uses the kernel CPU numbering for both processes. No need
++    // to attach a tracer to inspect the peer's virtual CPU settings.
++    if (easyexe_debian_wine() && !BOX64ENV(skipcpu) && !BOX64ENV(maxcpu)) {
++        int result = sched_getaffinity(pid, sz, mask);
++        int saved = errno;
++        const char* status = !result ? "EasyExe: affinity ok\n" :
++            (saved == EPERM || saved == EACCES) ? "EasyExe: affinity denied\n" :
++            "EasyExe: affinity error\n";
++        (void)write(2, status, strlen(status));
++        errno = saved;
++        return result;
++    }
++#endif
+     uint32_t skipcpu=0, maxcpu=0;
+     if(pid && pid!=getpid()) {
+@@ -4977,4 +5041,11 @@
+ EXPORT int my_sched_setaffinity(x64emu_t* emu, pid_t pid, size_t sz, cpu_set_t* mask)
+ {
++#ifdef ANDROID
++    // Wine Lab uses the kernel CPU numbering for both processes. No need
++    // to attach a tracer to inspect the peer's virtual CPU settings.
++    if (easyexe_debian_wine() && !BOX64ENV(skipcpu) && !BOX64ENV(maxcpu)) {
++        return sched_setaffinity(pid, sz, mask);
++    }
++#endif
+     uint32_t skipcpu=0, maxcpu=0;
+     if(pid && pid!=getpid()) {
+--- a/src/wrapped/wrappedlibc_private.h
++++ b/src/wrapped/wrappedlibc_private.h
+@@ -1894,6 +1894,6 @@
+ GO(shmget, iFiLi)
+ GOW(shutdown, iFii)
+-GOWM(__sigaction, iFEipp)
+-GOWM(sigaction, iFEipp)
++GO2(__sigaction, iFEipp, my_easyexe_sigaction)
++GO2(sigaction, iFEipp, my_easyexe_sigaction)
+ GO(__sigaddset, iFpi)
+ GO(sigaddset, iFpi)

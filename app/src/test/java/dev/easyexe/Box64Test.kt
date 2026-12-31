@@ -121,6 +121,17 @@ class Box64Test {
         assertFalse(cleared.prepared)
     }
 
+    @Test fun previousBox64CanCheckVersionsButCannotRunTheBrokenPrefixPath() {
+        val legacy = Properties().apply {
+            setProperty("unixSha256", "unix")
+            setProperty("wineLoader", "1")
+            setProperty("wineServer", "1")
+        }
+        val module = Box64Package(folder.root, legacy)
+        assertTrue(module.supportsWineServer)
+        assertFalse(module.supportsWineSignals)
+    }
+
     @Test fun unixRequiresDistinctProtocolAndInterpreterEvidence() {
         val success = ProcessResult("easyexe-unix/1\n", "EasyExe: interpreter\n", 38, false)
         assertTrue(UnixProbe.accepts(success))
@@ -131,15 +142,40 @@ class Box64Test {
         assertFalse(UnixProbe.accepts(success.copy(timedOut = true)))
     }
 
-    @Test fun wineLoaderUnderQemu() = runBlocking {
+    @Test fun wineLoaderUnderQemu() = checkPrefix(sendChildSignal = false)
+
+    @Test fun wineHandlesSigchldInBothModesUnderQemu() = checkPrefix(sendChildSignal = true)
+
+    private fun checkPrefix(sendChildSignal: Boolean) = runBlocking {
         val path = System.getProperty("wine.apk")
         assumeTrue("Informe -PwineLab=true e o laboratório Bionic", path != null)
         val sysroot = requireNotNull(System.getProperty("box64.sysroot"))
         val qemu = requireNotNull(System.getProperty("probe.qemu"))
+        val foreground = java.util.concurrent.atomic.AtomicReference<Process>()
         val runtime = runtimeFromApk(ProcessRunner(15_000) { builder ->
             val prefix = listOf(qemu, "-L", sysroot, "-E", "LD_LIBRARY_PATH=$sysroot/system/lib64")
-            builder.command(prefix + builder.command()).start()
+            val command = builder.command().toList()
+            if (sendChildSignal && "WINELOADERNOEXEC" in builder.environment()) {
+                // User-mode QEMU does not reproduce native ptrace attach notifications.
+                // Deliver the real signal only to this test's waiting foreground server.
+                val server = checkNotNull(foreground.getAndSet(null))
+                check(server.isAlive)
+                // The Android compile stub omits Process.pid(), available on the JDK 17 test host.
+                val pid = Process::class.java.getMethod("pid").invoke(server) as Long
+                check(ProcessBuilder("/bin/kill", "-s", "CHLD", pid.toString()).start().waitFor() == 0)
+            }
+            builder.command(prefix + command).start().also {
+                if ("-f" in command) foreground.set(it)
+            }
         })
+        fun checkServer(result: ProbeResult) {
+            val trace = Measurement(result).details().first()
+            assertTrue(trace, trace.contains("sigaction=true"))
+            assertTrue(trace, trace.contains("afinidade=ok"))
+            assertTrue(trace, trace.contains("init_first_thread=true"))
+            assertTrue(trace, trace.contains("init_process_done=true"))
+            if (sendChildSignal) assertTrue(trace, trace.contains("SIGCHLD=true"))
+        }
         assertFalse(runtime.inspect().wineLab.verified)
         ZipFile(path).use { apk ->
             for (key in listOf("loader", "ntdll", "unwind", "lzma", "server")) {
@@ -171,7 +207,7 @@ class Box64Test {
         assertEquals(true, prefix.prefixRegistry)
         assertTrue(prefix.toString(), prefix.passed)
         assertFalse(prefix.process.timedOut)
-        assertTrue(Measurement(prefix).details().first().contains("init_first_thread=true"))
+        checkServer(prefix)
         assertEquals(47, prefix.process.exitCode)
         assertEquals("easyexe-windows-x64/1\n", prefix.process.stdout)
         val lab = folder.root.resolve("wine10/p")
@@ -186,6 +222,7 @@ class Box64Test {
         val reopened = runtime.runWinePrefix()
         println("QEMU prefix reopened: $reopened")
         assertTrue(reopened.toString(), reopened.passed)
+        checkServer(reopened)
         assertEquals(marker, lab.resolve("wineserver").readText())
         assertEquals("retained", saved.readText())
         assertTrue(firstKeyTime in lab.resolve("system.reg").readLines())
@@ -195,7 +232,7 @@ class Box64Test {
         val dynamic = runtime.runWinePrefix(dynarec = true)
         println("QEMU prefix Dynarec: $dynamic")
         assertTrue(dynamic.toString(), dynamic.passed)
-        assertTrue(Measurement(dynamic).details().first().contains("init_process_done=true"))
+        checkServer(dynamic)
         assertTrue(folder.root.resolve("wine10/d/system.reg").isFile)
         assertFalse(folder.root.resolve("wine10/d/drive_c/retained.txt").exists())
         assertEquals("retained", saved.readText())
