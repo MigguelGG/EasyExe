@@ -22,6 +22,18 @@
       <p>Histórico técnico do EasyExe, em ordem decrescente. As versões abaixo são versões do código-fonte registradas no Gradle, não necessariamente releases públicas.</p>
       <p>Referência: <a href="https://github.com/MigguelGG/EasyExe/commits/main/">histórico da main</a>. As evidências em laboratório e em aparelho físico são registradas separadamente.</p>
 
+      <article id="v0-3-0" aria-labelledby="v0-3-0-title">
+        <h2 id="v0-3-0-title">0.3.0</h2>
+        <p class="meta"><time datetime="2026-12-31">2026-12-31</time> / <a href="https://github.com/MigguelGG/EasyExe/commit/efee3f2b76b8acc05d9f35a00d391ba3d3a250de">efee3f2</a> / Console externo e Notepad2</p>
+        <h3>Adicionado</h3>
+        <p>CONSOLE X64 executa um PE de console importado após confirmação. Cada item tem um prefixo próprio. EXECUTAR permanece simulado e atalhos não iniciam código. O Actions gera um executável de teste separado do APK.</p>
+        <h3>Experimental</h3>
+        <p>No Redmi, a 0.2.9 confirmou o console interno em ambos os modos. Na 0.3.0, QEMU ARM64 com Bionic executou duas vezes o programa externo, que confirmou a saída 83 do filho. No Linux x86-64 nativo, Wine e Xvfb abriram uma janela direta do Notepad2, com digitação, edição e salvamento confirmados pela leitura do arquivo.</p>
+        <h3>Pendente</h3>
+        <p>No ensaio ARM64 ampliado, o wineboot saiu com 1 e a janela não funcionou. O servidor excedeu o prazo de encerramento. O APK continua com o Wine Lab mínimo. Faltam o backend gráfico Android e a validação física da 0.3.0 antes de considerar a Alpha pública.</p>
+        <p>Consulte o <a href="https://github.com/MigguelGG/EasyExe/blob/efee3f2b76b8acc05d9f35a00d391ba3d3a250de/docs/notepad2.md">relatório técnico</a> e o <a href="https://github.com/MigguelGG/EasyExe/blob/efee3f2b76b8acc05d9f35a00d391ba3d3a250de/experiments/wine/child.c">teste pai e filho</a>.</p>
+      </article>
+
       <article id="v0-2-9" aria-labelledby="v0-2-9-title">
         <h2 id="v0-2-9-title">0.2.9</h2>
         <p class="meta"><time datetime="2026-12-31">2026-12-31</time> / <a href="https://github.com/MigguelGG/EasyExe/commit/f612a6f42e3f38eebf5debec9448b11e508e41e9">f612a6f</a> / Carregador de DLLs do Wine</p>
@@ -193,7 +205,7 @@
       <ol>
         <li><strong>Prefixo Wine:</strong> concluir o wineboot, validar a reexecução do carregador e o ciclo do servidor no Android.</li>
         <li><strong>Android físico:</strong> validar os módulos da mesma compilação, incluindo Unix e Wine, com relatórios exportados e sem extrapolar resultados de QEMU.</li>
-        <li><strong>Primeiro programa Windows:</strong> validar o teste de console em aparelho físico e apresentar a janela de um aplicativo leve; 7-Zip Windows x64 continua sendo o alvo.</li>
+        <li><strong>Notepad2 portátil x64</strong> — validar no Android a janela direta, a digitação, a edição e o salvamento já testados no controle Linux.</li>
         <li><strong>Gráficos:</strong> testar apresentação 2D e capacidades reais dos drivers, com pesquisa sobre opções Adreno e Mali. Nenhuma GPU homologada para o Wine.</li>
         <li><strong>Publicação:</strong> validar assinatura persistente, rascunho de Release, somas e consulta a uma Release pública.</li>
         <li><strong>DevEasy:</strong> investigar módulos imutáveis compartilhados e ambiente de desenvolvimento, sem prometer instalação ou downloads ainda não implementados.</li>

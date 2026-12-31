@@ -1,6 +1,6 @@
-# EasyExe 0.2.9
+# EasyExe 0.3.0
 
-O EasyExe é um utilitário Android em modo paisagem para organizar executáveis Windows e testar uma infraestrutura de execução ARM64. **A abertura de arquivos .exe e .msi continua simulada.** O 7-Zip Windows x64 é o primeiro alvo. Ainda falta concluir o wineboot e exibir janelas.
+O EasyExe organiza programas Windows no Android em modo paisagem. A versão de teste oferece **console x64 experimental** e mantém a simulação separada. O alvo gráfico oficial é o [Notepad2 portátil x64](https://www.flos-freeware.ch/notepad2.html). A edição e o salvamento foram validados somente no Linux x86-64 com Wine e Xvfb. O Android ainda não abre a janela do editor. A Alpha pública continua pendente.
 
 ## O que funciona
 
@@ -10,15 +10,16 @@ O EasyExe é um utilitário Android em modo paisagem para organizar executáveis
 | EXECUTAR | Registra a simulação em LOGS. Os perfis SAFE, OPTIMIZED e DEVEASY são metadados nesta versão. |
 | DevEasy | Cria o Workspace privado e mostra um catálogo estático. Sem downloads ou ambiente Linux de desenvolvimento. |
 | Diagnósticos | ELF ARM64, Box64 x86-64 estático com interpretador ou Dynarec e ELF dinâmico com biblioteca compartilhada. |
-| Wine Lab | Wine 10.0 e prefixo mínimo de console. O teste usa apenas o PE x64 fixo do Wine Lab 10.0-3. O wineboot completo e a validação no Redmi seguem pendentes. |
+| Wine Lab | Wine 10.0 e prefixo mínimo de console. O console interno passou no Redmi na 0.2.9. O wineboot completo segue pendente no Android. |
+| CONSOLE X64 | Executa EXEs de console após confirmação do usuário. Teste de pai e filho aprovado em ARM64 emulado. Validação física desta versão pendente. |
 | Atualizações | Consulta manual de Releases estáveis do GitHub. Sem atualização em segundo plano. |
 
-Veja [os testes da versão 0.2.9](docs/wine-loader.md), [o histórico do Wine](docs/wine.md), [arquitetura do runtime](docs/runtime.md) e [teste Unix](docs/unix.md).
+Veja [os testes da versão 0.3.0](docs/notepad2.md), [o histórico do Wine](docs/wine.md), [arquitetura do runtime](docs/runtime.md) e [teste Unix](docs/unix.md).
 
 ## Requisitos e instalação
 
 - O app principal requer Android 8 (API 26) ou superior. O diagnóstico ARM64 exige sistema e processo ARM64 de 64 bits.
-- Os módulos opcionais requerem Android 10 (API 29) ou superior em ARM64. Para testar o prefixo com a correção de memória do cliente Wine, atualize o EasyExe e o **Box64 0.4.4-6**. O Wine Lab 10.0-3 continua compatível se a assinatura coincidir. Não há requisito de root, QEMU no aparelho ou GPU específica.
+- Os módulos opcionais requerem Android 10 (API 29) ou superior em ARM64. Para testar o prefixo com o console externo, atualize o EasyExe e o **Box64 0.4.4-6**. O Wine Lab 10.0-3 continua compatível se a assinatura coincidir. Não há requisito de root, QEMU no aparelho ou GPU específica.
 - Reserve cerca de 40 MiB para o Box64, extração e diagnóstico, além do app, do Wine Lab opcional e do espaço para cada arquivo importado. O sistema pode exigir mais espaço. O app reserva 8 MiB livres. O primeiro teste de prefixo precisa de mais 18 MiB para os dados compartilhados e uma cópia temporária de ntdll.so.
 
 **Versões públicas.** Quando disponíveis, use somente as [Releases oficiais](https://github.com/MigguelGG/EasyExe/releases). Baixe `EasyExe.apk` e, se desejar, `EasyExe-Box64.apk` e `EasyExe-Wine-Lab.apk` da mesma versão. Confira os arquivos em `SHA256SUMS`. Abra os APKs no Android, revise a origem e confirme a instalação de cada um. Os complementos aparecem nas configurações de aplicativos, sem ícone no launcher. O arquivo de fontes do Wine é para consulta e redistribuição. Ele não precisa ir para o telefone.
@@ -39,6 +40,12 @@ Em **CONFIG → VERIFICAR ATUALIZAÇÕES**, o app consulta a API pública do Git
 6. No Redmi Note 8 Pro, Galaxy A22 e Galaxy S21 FE, siga o [roteiro de validação física](docs/wine-loader.md#teste-no-redmi). Confira no relatório a instalação do tratador de sinais, a consulta de afinidade e as respostas do servidor.
 7. **ENCERRAR** cancela o processo de diagnóstico. **EXPORTAR RELATÓRIO** grava até 4 KiB com hardware, versões, tempo, timeout, etapas de comunicação e, quando disponíveis, sinal e quadros técnicos da pilha, sem caminhos, identificadores pessoais ou texto bruto dos processos. LOGS guarda até 500 eventos em memória. **LIMPAR** apaga o histórico e as medições da sessão.
 8. **GERENCIAR WINE** e **GERENCIAR MÓDULO** abrem a página do Android para remover o respectivo APK. **LIMPAR DADOS OPCIONAIS** remove preparação e cache, preservando os APKs, os itens e o Workspace.
+
+### Primeiro EXE externo
+
+O artefato **EasyExe-child-x64** do Actions contém um teste próprio de 2.560 bytes. O [código-fonte](experiments/wine/child.c) chama CreateProcessW e verifica o código real do filho. Depois de validar o interpretador em CONFIG, importe esse arquivo e use **CONSOLE X64 → EXECUTAR NO WINE**. Confira em LOGS `easyexe-child-x64/1 exit=83`, console 0 e servidor 0. Feche, reabra e repita. Veja o [roteiro e os bloqueios](docs/notepad2.md).
+
+**Use apenas executáveis confiáveis.** O programa pode acessar os dados e a rede do EasyExe. Prefixos separados não são uma sandbox. O console aceita PE32+ AMD64 de subsistema console, sem argumentos, entrada interativa ou suporte a instaladores. O conjunto mínimo de DLLs limita a compatibilidade. O sistema recusa EXEs gráficos e mantém a simulação de MSI. Não houve publicação de Alpha.
 
 ## Compilar e verificar
 
