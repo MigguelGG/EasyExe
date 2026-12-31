@@ -22,6 +22,18 @@
       <p>Histórico técnico do EasyExe, em ordem decrescente. As versões abaixo são versões do código-fonte registradas no Gradle, não necessariamente releases públicas.</p>
       <p>Referência: <a href="https://github.com/MigguelGG/EasyExe/commits/main/">histórico da main</a>. As evidências em laboratório e em aparelho físico são registradas separadamente.</p>
 
+      <article id="v0-2-6" aria-labelledby="v0-2-6-title">
+        <h2 id="v0-2-6-title">0.2.6</h2>
+        <p class="meta"><time datetime="2026-12-31">2026-12-31</time> / <a href="https://github.com/MigguelGG/EasyExe/commit/0eeef6a353486a20c24f1d977dbd004918f9657c">0eeef6a</a> / Prefixo mínimo do Wine Lab</p>
+        <h3>Corrigido</h3>
+        <p>O cliente deixa de esperar pelo timeout após falha do wineserver. O diagnóstico separa os tempos, a observação do socket e a presença do registro. O Wine Lab 10.0-3 inclui sortdefault.nls e as quatro DLLs do prefixo mínimo e o mapeamento de C: fica no prefixo privado.</p>
+        <h3>Experimental</h3>
+        <p>Em QEMU ARM64 com Bionic, o teste criou o registro, reabriu o prefixo após limpar os componentes opcionais e executou o programa Windows x64 de console nas duas sessões. Saídas do servidor e do console foram 0 e 47.</p>
+        <h3>Pendente</h3>
+        <p>Na 0.2.5, o Redmi Note 8 Pro registrou saída 139 do servidor e timeout do cliente. A causa da saída 139 e o resultado da 0.2.6 no aparelho ainda precisam de confirmação. O wineboot completo segue pendente e os arquivos importados continuam simulados.</p>
+        <p>Consulte o <a href="https://github.com/MigguelGG/EasyExe/blob/0eeef6a353486a20c24f1d977dbd004918f9657c/docs/wineserver.md">relatório de laboratório</a> e o <a href="https://github.com/MigguelGG/EasyExe/blob/0eeef6a353486a20c24f1d977dbd004918f9657c/experiments/wine/ping.c">programa de console</a>.</p>
+      </article>
+
       <article id="v0-2-5" aria-labelledby="v0-2-5-title">
         <h2 id="v0-2-5-title">0.2.5</h2>
         <p class="meta"><time datetime="2026-12-30">2026-12-30</time> / <a href="https://github.com/MigguelGG/EasyExe/commit/ff5e338b879dcf6d90c15ee094f06b7b22b1c426">ff5e338</a> / Servidor e prefixo Wine</p>
@@ -143,7 +155,7 @@
       <ol>
         <li><strong>Prefixo Wine:</strong> concluir o wineboot, validar a reexecução do carregador e o ciclo do servidor no Android.</li>
         <li><strong>Android físico:</strong> validar os módulos da mesma compilação, incluindo Unix e Wine, com relatórios exportados e sem extrapolar resultados de QEMU.</li>
-        <li><strong>Primeiro programa Windows:</strong> integrar o teste de console ao Android e apresentar a janela de um aplicativo leve; 7-Zip Windows x64 continua sendo o alvo.</li>
+        <li><strong>Primeiro programa Windows:</strong> validar o teste de console em aparelho físico e apresentar a janela de um aplicativo leve; 7-Zip Windows x64 continua sendo o alvo.</li>
         <li><strong>Gráficos:</strong> testar apresentação 2D e capacidades reais dos drivers, com pesquisa sobre opções Adreno e Mali. Nenhuma GPU homologada para o Wine.</li>
         <li><strong>Publicação:</strong> validar assinatura persistente, rascunho de Release, somas e consulta a uma Release pública.</li>
         <li><strong>DevEasy:</strong> investigar módulos imutáveis compartilhados e ambiente de desenvolvimento, sem prometer instalação ou downloads ainda não implementados.</li>
