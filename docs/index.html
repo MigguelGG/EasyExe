@@ -22,6 +22,18 @@
       <p>Histórico técnico do EasyExe, em ordem decrescente. As versões abaixo são versões do código-fonte registradas no Gradle, não necessariamente releases públicas.</p>
       <p>Referência: <a href="https://github.com/MigguelGG/EasyExe/commits/main/">histórico da main</a>. As evidências em laboratório e em aparelho físico são registradas separadamente.</p>
 
+      <article id="v0-2-7" aria-labelledby="v0-2-7-title">
+        <h2 id="v0-2-7-title">0.2.7</h2>
+        <p class="meta"><time datetime="2026-12-31">2026-12-31</time> / <a href="https://github.com/MigguelGG/EasyExe/commit/5be2f27b814dffa746c500e300c47833094c14cd">5be2f27</a> / Inicialização do Wine</p>
+        <h3>Corrigido</h3>
+        <p>O cliente aguarda a confirmação de escuta do wineserver além do socket. A captura preserva as duas extremidades do stderr e conta marcadores repetidos. O relatório inclui etapas de comunicação, sinal e quadros de pilha quando disponíveis.</p>
+        <h3>Experimental</h3>
+        <p>Em QEMU ARM64 com Bionic 14, o interpretador criou e reabriu o prefixo mínimo. O Dynarec criou um prefixo separado. O servidor retornou 0 e o programa Windows x64 retornou 47 nas três execuções. Passaram 33 testes locais.</p>
+        <h3>Pendente</h3>
+        <p>O Redmi Note 8 Pro registrou saída 139 no servidor da 0.2.6. A causa e o resultado da 0.2.7 no Android 10 físico ainda exigem confirmação. O wineboot completo continua falhando no laboratório e os itens importados permanecem simulados.</p>
+        <p>Veja o <a href="https://github.com/MigguelGG/EasyExe/blob/5be2f27b814dffa746c500e300c47833094c14cd/docs/wineserver.md">relatório e instruções</a> e o <a href="https://github.com/MigguelGG/EasyExe/blob/5be2f27b814dffa746c500e300c47833094c14cd/app/src/test/java/dev/easyexe/Box64Test.kt">teste de prefixo</a>.</p>
+      </article>
+
       <article id="v0-2-6" aria-labelledby="v0-2-6-title">
         <h2 id="v0-2-6-title">0.2.6</h2>
         <p class="meta"><time datetime="2026-12-31">2026-12-31</time> / <a href="https://github.com/MigguelGG/EasyExe/commit/0eeef6a353486a20c24f1d977dbd004918f9657c">0eeef6a</a> / Prefixo mínimo do Wine Lab</p>
