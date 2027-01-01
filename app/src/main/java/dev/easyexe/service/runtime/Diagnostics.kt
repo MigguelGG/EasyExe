@@ -58,6 +58,7 @@ internal data class Measurement(
 internal class Diagnostics {
     private val measurements = mutableMapOf<TestMode, Measurement>()
     private var hardware: Hardware? = null
+    var session: String? = null
     private var editor: String? = null
     var frameStats: String? = null
     private var displayStage: String? = null
@@ -110,6 +111,7 @@ internal class Diagnostics {
     }
 
     fun resetWine() {
+        session = null
         editor = null
         displayStage = null
         frameStats = null
@@ -120,6 +122,7 @@ internal class Diagnostics {
     }
 
     fun clear() {
+        session = null
         editor = null
         displayStage = null
         frameStats = null
@@ -150,11 +153,18 @@ internal class Diagnostics {
         measurements[it]?.describe() ?: "sem teste"
     }
 
+    fun bundle(report: RuntimeReport?, recovered: ByteArray?): ByteArray {
+        if (recovered == null) return export(checkNotNull(report))
+        if (hardware == null || report == null) return recovered
+        return recovered + "\n--- Verificação atual ---\n".toByteArray() + export(report)
+    }
+
     fun export(report: RuntimeReport): ByteArray {
         val info = checkNotNull(hardware) { "Verifique o runtime antes de exportar." }
         return buildString {
             appendLine("EasyExe ${BuildConfig.VERSION_NAME} · Diagnóstico local")
             deviceLines(info, report).forEach { appendLine(it) }
+            session?.let { appendLine(it) }
             displayStage?.let { appendLine(it) }
             frameStats?.let { appendLine(it) }
             editor?.let { appendLine(it) }

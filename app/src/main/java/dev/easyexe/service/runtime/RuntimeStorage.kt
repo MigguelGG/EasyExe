@@ -109,12 +109,39 @@ internal class RuntimeStorage(
         return session(privateDirectory(program.directory.resolve("wine64")), run)
     }
 
-    suspend fun <T> withEditorHome(program: WindowsProgram, run: suspend (File, File) -> T): T {
+    suspend fun <T> withEditorHome(
+        program: WindowsProgram,
+        recover: suspend (File, File) -> Unit,
+        run: suspend (File, File) -> T,
+    ): T {
         check(freeBytes() >= reserve + 16L * 1024 * 1024) { "Pouco espaço para o editor." }
-        return session(privateDirectory(program.directory.resolve("editor32")), run)
+        return session(privateDirectory(program.directory.resolve("editor32")), run, recover)
     }
 
-    private suspend fun <T> session(prefix: File, run: suspend (File, File) -> T): T {
+    // Wine 10 server/request.c holds an exclusive fcntl lock on byte zero.
+    // Never unlink a live socket, including after Android killed the previous UI.
+    internal fun serverLocked(tmp: File): Boolean {
+        if (!Files.isDirectory(tmp.toPath(), NOFOLLOW_LINKS)) return false
+        for (base in tmp.listFiles().orEmpty()) {
+            if (!base.name.startsWith("wine-") || !Files.isDirectory(base.toPath(), NOFOLLOW_LINKS)) continue
+            for (dir in base.listFiles().orEmpty()) {
+                if (!dir.name.startsWith("server-") || !Files.isDirectory(dir.toPath(), NOFOLLOW_LINKS)) continue
+                val file = dir.resolve("lock").toPath()
+                if (!Files.isRegularFile(file, NOFOLLOW_LINKS)) continue
+                java.nio.channels.FileChannel.open(file, java.nio.file.StandardOpenOption.WRITE, NOFOLLOW_LINKS).use {
+                    val lock = try { it.tryLock(0L, 1L, false) }
+                        catch (_: java.nio.channels.OverlappingFileLockException) { null }
+                    if (lock == null) return true
+                    lock.release()
+                }
+            }
+        }
+        return false
+    }
+
+    private suspend fun <T> session(
+        prefix: File, run: suspend (File, File) -> T, recover: (suspend (File, File) -> Unit)? = null,
+    ): T {
         val marker = prefix.resolve("wineserver")
         if (Files.exists(marker.toPath(), NOFOLLOW_LINKS)) {
             check(Files.isRegularFile(marker.toPath(), NOFOLLOW_LINKS) && marker.length() == 11L &&
@@ -122,12 +149,16 @@ internal class RuntimeStorage(
         }
         // AF_UNIX has a 108-byte path limit. Keep UUIDs out of the socket path.
         val tmp = if (prefix.parentFile == lab) lab.resolve("t") else shared.parentFile!!.resolve("wt")
+        if (serverLocked(tmp)) {
+            if (Files.isRegularFile(marker.toPath(), NOFOLLOW_LINKS)) recover?.invoke(prefix, tmp)
+            check(!serverLocked(tmp)) { "Wine ainda usa o socket da sessão anterior. Prefixo preservado." }
+        }
         removeDirectories(listOf(tmp))
         privateDirectory(tmp)
         try {
             return run(prefix, tmp)
         } finally {
-            removeDirectories(listOf(tmp))
+            if (!serverLocked(tmp)) removeDirectories(listOf(tmp))
         }
     }
 

@@ -150,7 +150,10 @@ internal class RuntimeManager(
             check(module.supportsWineGuestRx) { "Atualize o Box64 para 0.4.4-6." }
             val root = storage.graphicsDirectory()
             val mounted = pack.mount(root, wine)
-            storage.withEditorHome(program) { prefix, temp ->
+            storage.withEditorHome(program, recover = { prefix, temp ->
+                runner.run(listOf(module.command().first(), mounted.server, "-k"), temp,
+                    mounted.environment + ("WINEPREFIX" to prefix.absolutePath), timeoutMillis = 5_000)
+            }) { prefix, temp ->
                 WinePrefix(prefix, false, temp, program, GraphicsSession(root, display, cookie))
                     .attempt(mounted, module, runner)
             }

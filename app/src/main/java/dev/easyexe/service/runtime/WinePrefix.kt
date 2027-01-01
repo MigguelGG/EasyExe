@@ -88,7 +88,17 @@ internal class WinePrefix(
             val serverTrace = WineTrace()
             val foreground = async {
                 runner.run(module.wineServerCommand(test, versionOnly = false), temp, launchEnv,
-                    trace = serverTrace, timeoutMillis = if (graphics == null) 60_000 else 630_000).also { failed.set(it.timedOut || it.exitCode != 0) }
+                    trace = serverTrace,
+                    beforeStop = if (graphics == null) null else suspend {
+                        // Ask Wine to disconnect its own clients while the prefix, lock and socket
+                        // still exist. Never signal Android processes by name or by a stored PID.
+                        if (serverTrace.started && socketCreated()) {
+                            runner.run(listOf(module.command().first(), test.server, "-k"), temp,
+                                launchEnv, timeoutMillis = 4_000)
+                        }
+                        Unit
+                    },
+                    timeoutMillis = if (graphics == null) 60_000 else 630_000).also { failed.set(it.timedOut || it.exitCode != 0) }
             }
             // bind() makes the path visible before listen(). Wine 10 prints its -d1
             // startup message only after open_master_socket() has returned.
@@ -116,19 +126,22 @@ internal class WinePrefix(
                 ),
                 trace = WineTrace(existingRegistry), timeoutMillis = if (graphics == null) 35_000 else 600_000, serverFailed = failed::get,
             )
-            if (graphics != null && client != null && !foreground.isCompleted) {
-                // Do not strand the UI for ten minutes if an auxiliary service stays alive.
+            // Explorer can delegate to the existing shell and exit while Notepad2 still
+            // owns the display. The foreground server (-p0) tracks the last Wine client.
+            // Keep the prefix, X11, DLLs and sockets alive until then, within its deadline.
+            if (graphics != null && client != null && client.exitCode != 0 && !foreground.isCompleted) {
                 if (kotlinx.coroutines.withTimeoutOrNull(15_000) { foreground.await() } == null) {
                     foreground.cancel()
                     foreground.join()
-                    error("Explorer saiu com ${client.exitCode} · servidor não encerrou em 15 s. Confira editor.txt ao reabrir.")
+                    error("Explorer saiu com ${client.exitCode} · sessão Wine encerrada.")
                 }
             }
             val server = foreground.await()
             val registry = hasRegistry()
             val expectedExit = if (external) 0 else 47
             val changed = graphics?.let { it.fingerprint(prefix) != before }
-            val passed = changed != false && client != null && !client.stoppedForServer && client.exitCode == expectedExit &&
+            val passed = changed != false && client != null && !client.timedOut && !server.timedOut &&
+                !client.stoppedForServer && client.exitCode == expectedExit &&
                 (external || client.stdout == "easyexe-windows-x64/1\n") && server.exitCode == 0 &&
                 mode.confirmedMode(client) && mode.confirmedMode(server) &&
                 registry && prefix.resolve("drive_c/windows/system32/kernel32.dll").isFile
@@ -136,7 +149,7 @@ internal class WinePrefix(
                 graphics != null -> {
                     when {
                         client == null -> "Notepad2 · cliente não iniciado"
-                        client.timedOut -> "Notepad2 · tempo esgotado"
+                        server.timedOut || client.timedOut -> "Notepad2 · tempo esgotado"
                         client.exitCode != 0 -> "Notepad2 · explorer saiu com ${client.exitCode} · editor.txt alterado=$changed"
                         !passed -> "Notepad2 · edição não confirmada · editor.txt alterado=$changed"
                         else -> "Notepad2 · editor.txt alterado · reabra para verificar"

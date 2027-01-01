@@ -11,6 +11,10 @@ import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AlertDialog
+import androidx.activity.compose.BackHandler
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -25,6 +29,16 @@ import java.io.IOException
 internal fun EditorScreen(screen: SoftX11, model: MainViewModel) {
     var view by remember { mutableStateOf<EditorView?>(null) }
     var show by remember { mutableStateOf(true) }
+    var panel by remember { mutableStateOf(false) }
+    var force by remember { mutableStateOf(false) }
+    BackHandler {
+        if (panel) panel = false else force = true
+    }
+    if (force) AlertDialog(onDismissRequest = { force = false },
+        title = { Text("Forçar encerramento?") },
+        text = { Text("Alterações não salvas podem ser perdidas. Use FECHAR para sair normalmente.") },
+        confirmButton = { TextButton(onClick = { force = false; model.stopProbe() }) { Text("ENCERRAR", color = Red) } },
+        dismissButton = { TextButton(onClick = { force = false }) { Text("VOLTAR") } })
     var info by remember { mutableStateOf("Aguardando o Wine…") }
     LaunchedEffect(screen) {
         val pixels = IntArray(SoftX11.W * SoftX11.H)
@@ -34,20 +48,31 @@ internal fun EditorScreen(screen: SoftX11, model: MainViewModel) {
             val elapsed = (android.os.SystemClock.elapsedRealtime() - start) / 1000
             val stage = if (mapped) "X11" else "Aguardando janela ${elapsed}s · X11"
             info = "$stage ${screen.accepted} · imagens ${screen.images} · erros ${screen.errors} (${screen.lastError})"
-            if (mapped) view?.display(pixels)
+            if (mapped && show) view?.display(pixels)
             delay(if (mapped && show) 100L else 600L)
         }
     }
     Column(Modifier.safeDrawingPadding().fillMaxSize()) {
         Row(Modifier.fillMaxWidth().height(44.dp)) {
-            Text(info, Modifier.weight(1f).padding(6.dp), maxLines = 2)
-            TextButton(onClick = { show = !show }) { Text(if (show) "LOGS" else "TELA") }
-            TextButton(onClick = { view?.keyboard() }, enabled = show) { Text("TECLADO") }
-            TextButton(onClick = { view?.save() }, enabled = show) { Text("CTRL+S") }
-            TextButton(onClick = model::stopProbe) { Text("ENCERRAR", color = Red) }
+            Text(info, Modifier.weight(1f).padding(4.dp), maxLines = 2)
+            Row(Modifier.fillMaxWidth(.73f).horizontalScroll(rememberScrollState())) {
+                TextButton(onClick = { show = !show; panel = false }) { Text(if (show) "LOGS" else "TELA") }
+                TextButton(onClick = {
+                    view?.hideIme()
+                    panel = !panel
+                }, enabled = show) { Text(if (panel) "OCULTAR" else "TECLAS") }
+                TextButton(onClick = { view?.save() }, enabled = show) { Text("CTRL+S") }
+                TextButton(onClick = { view?.closeEditor() }, enabled = show) { Text("FECHAR") }
+                TextButton(onClick = { force = true }) { Text("ENCERRAR", color = Red) }
+                TextButton(onClick = { panel = false; view?.keyboard() }, enabled = show) { Text("ANDROID") }
+            }
         }
-        if (show) AndroidView({ EditorView(it, screen).also { v -> view = v } }, Modifier.fillMaxSize())
-        else Logs(model.state.collectAsState().value.events, model::clearLogs, model::stopProbe)
+        if (show) {
+            AndroidView({ EditorView(it, screen).also { v -> view = v } }, Modifier.fillMaxWidth().weight(1f))
+            if (panel) Box(Modifier.fillMaxHeight(.48f)) {
+                WindowsKeyboard { code, mods -> view?.combo(code, mods) }
+            }
+        } else Logs(model.state.collectAsState().value.events, model::clearLogs) { force = true }
     }
 }
 
@@ -55,6 +80,8 @@ private class EditorView(context: Context, val screen: SoftX11) : View(context) 
     private val bitmap = Bitmap.createBitmap(SoftX11.W, SoftX11.H, Bitmap.Config.ARGB_8888)
     private val bounds = Rect()
     private val events = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val moving = java.util.concurrent.atomic.AtomicBoolean()
+    private var touching = false
     init {
         isFocusableInTouchMode = true
         contentDescription = "Tela do Notepad2"
@@ -71,10 +98,11 @@ private class EditorView(context: Context, val screen: SoftX11) : View(context) 
         canvas.drawBitmap(bitmap, null, bounds, null)
     }
     private fun postInput(action: () -> Unit) {
-        if (!events.isShutdown) events.execute { try { action() } catch (_: IOException) { /* Session closed. */ } }
+        if (!events.isShutdown) events.execute { try { action() } catch (_: IOException) { screen.transportErrors.incrementAndGet() } }
     }
     override fun onDetachedFromWindow() {
-        events.shutdownNow()
+        if (touching) postInput { screen.input(5, 1, 0, 0) }
+        events.shutdown()
         super.onDetachedFromWindow()
     }
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -87,8 +115,22 @@ private class EditorView(context: Context, val screen: SoftX11) : View(context) 
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> 5
             else -> return false
         }
-        requestFocus()
-        postInput { screen.input(type, if (type == 6) 0 else 1, x, y) }
+        if (type == 4) {
+            if (!bounds.contains(event.x.toInt(), event.y.toInt())) return false
+            touching = true
+            requestFocus()
+        }
+        if (!touching) return false
+        if (type == 5) touching = false
+        if (type == 6 && !moving.compareAndSet(false, true)) return true
+        postInput {
+            try {
+                if (type == 4) screen.input(6, 0, x, y)
+                screen.input(type, if (type == 6) 0 else 1, x, y)
+            } finally {
+                if (type == 6) moving.set(false)
+            }
+        }
         if (type == 5) performClick()
         return true
     }
@@ -97,15 +139,19 @@ private class EditorView(context: Context, val screen: SoftX11) : View(context) 
         requestFocus()
         context.getSystemService(InputMethodManager::class.java)?.showSoftInput(this, 0)
     }
+    fun hideIme() {
+        context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(windowToken, 0)
+    }
+    fun closeEditor() = postInput {
+        if (!screen.closeEditor()) screen.chord(70, 64)
+    }
+    fun combo(key: Int, modifiers: IntArray) = postInput { screen.chord(key, *modifiers) }
     private fun press(key: Int, ctrl: Boolean = false) {
-        if (key == 0) return
-        postInput {
-            val modifier = if (ctrl) 37 else if (key < 0) 50 else 0
-            if (modifier != 0) screen.input(2, modifier, 0, 0)
-            screen.input(2, kotlin.math.abs(key), 0, 0)
-            screen.input(3, kotlin.math.abs(key), 0, 0)
-            if (modifier != 0) screen.input(3, modifier, 0, 0)
-        }
+        if (key != 0) combo(kotlin.math.abs(key), when {
+            ctrl -> intArrayOf(37)
+            key < 0 -> intArrayOf(50)
+            else -> intArrayOf()
+        })
     }
     fun save() = press(39, true)
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {

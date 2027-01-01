@@ -51,7 +51,6 @@ fun EasyExeApp(state: UiState, model: MainViewModel, pick: () -> Unit) {
         ),
     ) {
         if (state.screen != null) {
-            BackHandler { model.stopProbe() }
             EditorScreen(state.screen, model)
             return@MaterialTheme
         }

@@ -229,18 +229,21 @@ class Box64Test {
         val saved = program.directory.resolve("editor32/drive_c/editor.txt")
         assertEquals(result.summary, "easyexe 032", saved.readText())
         assertTrue(result.summary, result.passed)
-        // A second, read-only launch needs a harness that closes both editor windows.
-        if (System.getenv("EASYEXE_TEST_REOPEN") == "1") {
+        // An optional second launch must keep the original bytes, including after cleanup.
+        val reopen = System.getenv("EASYEXE_TEST_REOPEN")
+        val edited = reopen == "edit"
+        val expected = if (edited) "easyexe 032!" else "easyexe 032"
+        if (reopen == "1" || edited) {
             val again = runtime.runEditor(program, pack, 132, cookie)
             println("QEMU reopen: " + again.summary)
             assertEquals(0, again.process.exitCode)
             assertEquals(0, again.serverProcess?.exitCode)
-            assertFalse(again.passed)
-            assertEquals(false, again.documentChanged)
-            assertEquals("easyexe 032", saved.readText())
+            assertEquals(edited, again.passed)
+            assertEquals(edited, again.documentChanged)
+            assertEquals(expected, saved.readText())
         }
         runtime.clearOptionalData()
-        assertEquals("easyexe 032", saved.readText())
+        assertEquals(expected, saved.readText())
     }
 
     @Test fun wineLoaderUnderQemu() = checkPrefix(sendChildSignal = false)

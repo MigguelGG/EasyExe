@@ -3,6 +3,9 @@ package dev.easyexe.service.runtime
 import android.net.LocalServerSocket
 import android.net.LocalSocket
 import android.os.Process
+import android.system.Os
+import android.system.OsConstants
+import android.system.StructTimeval
 import java.io.Closeable
 import java.io.IOException
 import java.security.SecureRandom
@@ -40,7 +43,18 @@ internal class AndroidX11 : Closeable {
                     }
                     thread(isDaemon = true, name = "Wine-X11") {
                         try {
-                            if (!closed) screen.serve(client.inputStream, client.outputStream)
+                            if (!closed) {
+                                // LocalSocket.flush waits for the peer to consume queued bytes.
+                                // Xlib can be waiting for another event on a second socket.
+                                Os.setsockoptTimeval(client.fileDescriptor, OsConstants.SOL_SOCKET,
+                                    OsConstants.SO_SNDTIMEO, StructTimeval.fromMillis(3000))
+                                X11Output(client.outputStream) {
+                                    screen.transportErrors.incrementAndGet()
+                                    disconnect(client)
+                                }.use { screen.serve(client.inputStream, it) }
+                            }
+                        } catch (_: android.system.ErrnoException) {
+                            screen.transportErrors.incrementAndGet()
                         } catch (_: IOException) {
                             // Wine closed a connection or the session was stopped.
                         } finally {
@@ -63,6 +77,7 @@ internal class AndroidX11 : Closeable {
 
     override fun close() {
         closed = true
+        runCatching { Os.shutdown(server.fileDescriptor, OsConstants.SHUT_RDWR) }
         runCatching { server.close() }
         peers.toList().forEach(::disconnect)
         cookie.fill(0)

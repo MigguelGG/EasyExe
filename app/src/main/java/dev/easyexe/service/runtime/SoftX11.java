@@ -15,6 +15,8 @@ public final class SoftX11 {
     private final AtomicInteger next = new AtomicInteger(1);
     public final AtomicInteger accepted = new AtomicInteger(), images = new AtomicInteger(),
                                errors = new AtomicInteger();
+    public final AtomicInteger transportErrors = new AtomicInteger(), clicks = new AtomicInteger(),
+        keyPresses = new AtomicInteger();
     public volatile int lastError;
     public volatile boolean editorMapped, editorPixels;
     private static final byte[] EDITOR_CLASS =
@@ -81,6 +83,8 @@ public final class SoftX11 {
          + "CAP_HEIGHT WM_CLASS WM_TRANSIENT_FOR")
             .split(" ")));
     private int focus = ROOT, mouseX = 100, mouseY = 100, state;
+    private int grabbed = ROOT;
+    private final byte[] down = new byte[32];
     private long propertyBytes;
     private static ByteBuffer buf(int n) {
         return ByteBuffer.allocate(n).order(ByteOrder.LITTLE_ENDIAN);
@@ -159,13 +163,66 @@ public final class SoftX11 {
         }
         return visible;
     }
+    // Request the normal Wine save/close dialog rather than cancelling the session.
+    public synchronized boolean closeEditor() throws IOException {
+        int protocols = atoms.indexOf("WM_PROTOCOLS"), delete = atoms.indexOf("WM_DELETE_WINDOW");
+        if (protocols < 0 || delete < 0) return false;
+        int id = active();
+        Surface win = surfaces.get(id);
+        if (win == null || !win.editor) return false;
+        for (Client client : win.listeners.keySet()) {
+            if (client.owns(id)) {
+                client.send(event(33 | 128, 32).putInt(id).putInt(protocols).putInt(delete).putInt(now()));
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public void chord(int key, int... modifiers) throws IOException {
+        int count = 0;
+        try {
+            for (int m : modifiers) {
+                input(2, m, 0, 0);
+                count++;
+            }
+            input(2, key, 0, 0);
+            input(3, key, 0, 0);
+        } finally {
+            while (count > 0) input(3, modifiers[--count], 0, 0);
+        }
+    }
+
     public synchronized void input(int type, int code, int x, int y) throws IOException {
         int id = active();
         if (type >= 4) {
             mouseX = Math.max(0, Math.min(W - 1, x));
             mouseY = Math.max(0, Math.min(H - 1, y));
+            if (type == 4) {
+                grabbed = ROOT;
+                for (Map.Entry<Integer, Surface> entry : surfaces.entrySet()) {
+                    Surface s = entry.getValue();
+                    if (s.mapped && s.parent == ROOT && s.w > 1 && s.h > 1 &&
+                        mouseX >= s.x && mouseX < s.x + s.w && mouseY >= s.y && mouseY < s.y + s.h)
+                        grabbed = entry.getKey();
+                }
+                if (grabbed == ROOT) return;
+                clicks.incrementAndGet();
+            }
+            if (grabbed != ROOT) id = grabbed;
+            if (type == 5) grabbed = ROOT;
+        } else if (code < 8 || code > 255) return;
+        int bit = type >= 4 ? 256 : code == 37 ? 4 : code == 50 ? 1 :
+            code == 64 ? 8 : code == 133 ? 64 : 0;
+        int previous = state;
+        if (type == 2 || type == 4) state |= bit;
+        if (type == 3 || type == 5) state &= ~bit;
+        if (type == 2) {
+            down[code >> 3] |= 1 << (code & 7);
+            keyPresses.incrementAndGet();
         }
-        if (id == ROOT) return;
+        if (type == 3) down[code >> 3] &= ~(1 << (code & 7));
+        if (id == ROOT || !surfaces.containsKey(id)) return;
         Surface win = surfaces.get(id);
         if (focus != id) {
             focus = id;
@@ -180,14 +237,9 @@ public final class SoftX11 {
                            .putShort((short) mouseY)
                            .putShort((short) (mouseX - win.x))
                            .putShort((short) (mouseY - win.y))
-                           .putShort((short) state)
+                           .putShort((short) previous)
                            .put((byte) 1);
         notifyWindow(id, type == 6 ? 0x2040 : 1 << (type - 2), b);
-        int bit = type >= 4 ? 256 : code == 37 ? 4 : code == 50 ? 1 : 0;
-        if (type == 2 || type == 4)
-            state |= bit;
-        if (type == 3 || type == 5)
-            state &= ~bit;
     }
     private static final String LOW = "1234567890-=  qwertyuiop[]  asdfghjkl;'\u0060 \\zxcvbnm,./";
     private static final String HIGH = "!@#$%^&*()_+  QWERTYUIOP{}  ASDFGHJKL:\"~ |ZXCVBNM<>?";
@@ -201,7 +253,17 @@ public final class SoftX11 {
         return i >= 0 ? -(i + 10) : 0;
     }
     private static int sym(int k, boolean upper) {
+        if (k >= 67 && k <= 76) return 0xffbe + k - 67;
         switch (k) {
+            case 95: return 0xffc8;
+            case 96: return 0xffc9;
+            case 107: return 0xff61;
+            case 110: return 0xff50;
+            case 112: return 0xff55;
+            case 115: return 0xff57;
+            case 117: return 0xff56;
+            case 118: return 0xff63;
+            case 133: return 0xffeb;
             case 9:
                 return 0xff1b;
             case 22:
@@ -627,7 +689,7 @@ public final class SoftX11 {
                     send(reply(0, 0).putInt(focus));
                     break;
                 case 44:
-                    send(reply(8, 0));
+                    send(reply(8, 0).put(down));
                     break;
                 case 49:
                 case 50:
@@ -839,7 +901,7 @@ public final class SoftX11 {
                     send(reply(8, 5).putInt(32, 0x04030201).put(36, (byte) 5));
                     break;
                 case 119:
-                    send(reply(8, 1).put(32, (byte) 50).put(34, (byte) 37).put(35, (byte) 64));
+                    send(reply(8, 1).put(32, (byte) 50).put(34, (byte) 37).put(35, (byte) 64).put(38, (byte) 133));
                     break;
                 case 27:
                 case 32:

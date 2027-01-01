@@ -31,6 +31,7 @@ internal class ProcessRunner(
         command: List<String>, directory: File, variables: Map<String, String> = emptyMap(),
         trace: WineTrace? = null, timeoutMillis: Long = timeoutMs,
         serverFailed: () -> Boolean = { false },
+        beforeStop: (suspend () -> Unit)? = null,
     ): ProcessResult = withContext(Dispatchers.IO) {
         val builder = ProcessBuilder(command).directory(directory)
         builder.environment().apply {
@@ -47,6 +48,13 @@ internal class ProcessRunner(
             start(builder)
         } catch (e: IOException) {
             throw IOException("Falha ao iniciar o processo: ${e.message}", e)
+        }
+        suspend fun finishChild() {
+            if (!child.isAlive) return
+            if (beforeStop != null) withContext(kotlinx.coroutines.NonCancellable) {
+                try { beforeStop() } catch (_: Exception) { /* Direct termination below. */ }
+            }
+            if (child.isAlive) stop(child)
         }
         try {
             child.outputStream.close()
@@ -66,14 +74,14 @@ internal class ProcessRunner(
                 if (exited) break
                 if (serverFailed() && child.isAlive) {
                     stoppedForServer = true
-                    stop(child)
+                    finishChild()
                     break
                 }
                 val remaining = budget - (System.nanoTime() - began)
                 if (remaining <= 0) {
                     if (child.isAlive) {
                         timedOut = true
-                        stop(child)
+                        finishChild()
                     }
                     break
                 }
@@ -82,7 +90,7 @@ internal class ProcessRunner(
             val elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - began)
             ProcessResult(out.text(), err.text(), child.exitValue(), timedOut, elapsed, stoppedForServer, trace)
         } finally {
-            if (child.isAlive) stop(child)
+            finishChild()
             child.inputStream.close()
             child.errorStream.close()
             child.outputStream.close()
