@@ -22,6 +22,20 @@
       <p>Histórico técnico do EasyExe, em ordem decrescente. As versões abaixo são versões do código-fonte registradas no Gradle, não necessariamente releases públicas.</p>
       <p>Referência: <a href="https://github.com/MigguelGG/EasyExe/commits/main/">histórico da main</a>. As evidências em laboratório e em aparelho físico são registradas separadamente.</p>
 
+      <article id="v0-3-2" aria-labelledby="v0-3-2-title">
+        <h2 id="v0-3-2-title">0.3.2</h2>
+        <p class="meta"><time datetime="2027-01-01">2027-01-01</time> / <a href="https://github.com/MigguelGG/EasyExe/commit/8f7c4231f98fb39f89005b2f37e43f8354652c95">8f7c423</a> / Ensaio do Notepad2 no Android</p>
+        <h3>Adicionado</h3>
+        <p>O APK integrado de teste inclui Box64, Wine Lab, o servidor 2D e o Notepad2 portátil 4.2.25 x64. CONFIG prepara o módulo sob demanda, cadastra o editor e gera a autorização temporária do socket local. Não exige chave do usuário, terminal, conta ou aplicativos auxiliares.</p>
+        <h3>Corrigido</h3>
+        <p>O servidor interno implementa recorte gráfico e movimentação do ponteiro virtual. Antes da correção, o Wine interrompeu a janela no pedido X_WarpPointer. O relatório detalha conexões, imagens, erros do protocolo, saída e alteração do documento.</p>
+        <h3>Experimental</h3>
+        <p>Em JVM com QEMU ARM64, Bionic e Xvfb externo, a edição e o salvamento de 11 bytes passaram. No ensaio isolado com os componentes do APK final e o servidor interno em JVM, houve duas conexões aceitas, zero imagens e nenhuma alteração em editor.txt. O teste de edição falhou apesar das saídas 0 do editor e do wineserver. Não há confirmação de janela funcional no Android.</p>
+        <h3>Pendente</h3>
+        <p>Validar no Redmi Note 8 Pro e Galaxy S20 FE a conexão local, a janela, o teclado, o toque e a reabertura do texto salvo. O teste usa registro preparado em Linux. O wineboot completo a frio permanece pendente.</p>
+        <p>Consulte o <a href="https://github.com/MigguelGG/EasyExe/blob/8f7c4231f98fb39f89005b2f37e43f8354652c95/docs/notepad2-android.md">guia de validação</a>, a <a href="https://github.com/MigguelGG/EasyExe/blob/8f7c4231f98fb39f89005b2f37e43f8354652c95/app/src/main/java/dev/easyexe/service/runtime/AndroidX11.kt">servidor Android</a> e o <a href="https://github.com/MigguelGG/EasyExe/blob/8f7c4231f98fb39f89005b2f37e43f8354652c95/experiments/wine/graphics-pack.py">gerador do módulo</a>.</p>
+      </article>
+
       <article id="v0-3-1" aria-labelledby="v0-3-1-title">
         <h2 id="v0-3-1-title">0.3.1</h2>
         <p class="meta"><time datetime="2026-12-31">2026-12-31</time> / <a href="https://github.com/MigguelGG/EasyExe/commit/1b02772756caed8a0ec24fcdca84c36b383c2e16">1b02772</a> / Infraestrutura gráfica X11</p>

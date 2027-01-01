@@ -15,8 +15,8 @@ android {
         applicationId = "dev.easyexe"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "0.3.1"
+        versionCode = 13
+        versionName = "0.3.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     testOptions { unitTests.isIncludeAndroidResources = true }
@@ -61,6 +61,20 @@ abstract class CompileProbe : DefaultTask() {
         manifest.parentFile.mkdirs()
         manifest.writeText("version=1\nsha256=$hash\n")
     }
+}
+
+// Optional offline distribution, prepared by experiments/wine/offline-apk.py.
+val offlineRuntime = providers.gradleProperty("offlineRuntime").orNull
+android.defaultConfig.buildConfigField("boolean", "OFFLINE_RUNTIME", (offlineRuntime != null).toString())
+if (offlineRuntime != null) {
+    val runtime = file(offlineRuntime)
+    require(runtime.resolve("assets/graphics.zip").isFile)
+    android.sourceSets.getByName("main").apply {
+        assets.srcDir(runtime.resolve("assets"))
+        jniLibs.srcDir(runtime.resolve("lib"))
+    }
+    android.packaging.jniLibs.keepDebugSymbols += setOf("**/libeasyexe_*.so", "**/libwine_*.so")
+    android.androidResources.noCompress += "zip"
 }
 
 androidComponents.onVariants { variant ->
