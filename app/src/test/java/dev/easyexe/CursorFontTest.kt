@@ -82,7 +82,7 @@ class CursorFontTest {
         assertEquals(0, result.getShort(8).toInt())
         assertEquals(1, result.getShort(40).toInt())
         assertEquals(6, result.get(64).toInt())
-        assertEquals("cursor", String(result.array(), 65, 6))
+        assertEquals("cursor", String(result.array(), result.arrayOffset() + 65, 6))
         assertEquals(6, result.get(73).toInt())
         assertEquals(0, result.get(72 + 68 + 1).toInt())
         assertEquals(72 + 68 + 60, result.remaining())
