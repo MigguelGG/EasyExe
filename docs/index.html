@@ -31,6 +31,7 @@
         <p>Sem tema externo, a Xlib encerrava o editor após BadRequest em OpenFont. O servidor agora abre a <a href="https://github.com/MigguelGG/EasyExe/blob/main/licenses/X11-cursor.txt">fonte cursor do X.Org</a>, consulta métricas e mantém os glifos após liberar o identificador da fonte. Movimento inicial e pressionamento usam a mesma janela.</p>
         <h3>Experimental</h3>
         <p>Com a mesma 0.3.5 em ARM64 emulado e sem temas, a troca isolada do servidor permitiu gravar 11 bytes e fechar normalmente. Os 24 sinais tratados em cada ensaio ocorreram tanto com falha quanto com sucesso.</p>
+        <p>A <a href="https://github.com/MigguelGG/EasyExe/commit/a31238c325668daecf1a76eb0ec017b58ea6f6df">revisão final</a> passou no <a href="https://github.com/MigguelGG/EasyExe/actions/runs/53216135191">Actions integrado</a>. No host, 57 testes passaram e o Lint registrou cinco avisos e zero erros. O teste gráfico separado confirmou duas gravações no mesmo prefixo, com a fonte do APK e sem temas externos. O servidor escreveu 46 eventos, sem erro X11 ou de transporte.</p>
         <h3>Pendente</h3>
         <p>Validar no Redmi a abertura sem erro 45, o destino do toque, o teclado, a edição e a reabertura. O código de saída da thread foi diferente no laboratório. O relatório físico anterior não continha o endereço da exceção.</p>
       </article>
