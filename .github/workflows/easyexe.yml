@@ -30,17 +30,31 @@ jobs:
       - name: Preparar laboratório ARM64 com QEMU e Bionic do AOSP
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-user ninja-build e2fsprogs
-          qemu-aarch64 --version
+          sudo apt-get install -y --no-install-recommends ninja-build e2fsprogs
+          # Same static user-mode binary as the local lab. Never packaged for Android.
+          curl -fsSL --retry 3 https://deb.debian.org/debian/pool/main/q/qemu/qemu-user_10.0.13+ds-0+deb13u1_amd64.deb -o "$RUNNER_TEMP/qemu.deb"
+          echo "ca6ede739327a20ae5a3498230c8a3a9a072c586e131bc6bcc1201eb1725e336  $RUNNER_TEMP/qemu.deb" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/lab"
+          dpkg-deb --fsys-tarfile "$RUNNER_TEMP/qemu.deb" | tar -xf - -C "$RUNNER_TEMP/lab" ./usr/bin/qemu-aarch64
+          "$RUNNER_TEMP/lab/usr/bin/qemu-aarch64" --version
           cmake --version
           bash experiments/box64/prepare-bionic.sh "$RUNNER_TEMP/bionic"
 
       - name: Compilar APK Debug, executar testes unitários e Lint
         run: |
           ./gradlew --no-daemon --stacktrace --continue --max-workers=2 -PwineLab=true clean \
-            -PprobeQemu="$(command -v qemu-aarch64)" -Pbox64Sysroot="$RUNNER_TEMP/bionic" \
+            -PprobeQemu="$RUNNER_TEMP/lab/usr/bin/qemu-aarch64" -Pbox64Sysroot="$RUNNER_TEMP/bionic" \
             :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest \
             :box64:assembleDebug :box64:lintDebug :wine:assembleDebug :wine:lintDebug
+
+      - name: Preservar relatórios da regressão em caso de falha
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: Testes-JVM
+          path: app/build/test-results/testDebugUnitTest/*.xml
+          retention-days: 3
+          if-no-files-found: ignore
 
       - name: Conferir assinatura, conteúdo e resultados emulados
         run: |

@@ -229,6 +229,16 @@ class Box64Test {
         val saved = program.directory.resolve("editor32/drive_c/editor.txt")
         assertEquals(result.summary, "easyexe 032", saved.readText())
         assertTrue(result.summary, result.passed)
+        // A second, read-only launch needs a harness that closes both editor windows.
+        if (System.getenv("EASYEXE_TEST_REOPEN") == "1") {
+            val again = runtime.runEditor(program, pack, 132, cookie)
+            println("QEMU reopen: " + again.summary)
+            assertEquals(0, again.process.exitCode)
+            assertEquals(0, again.serverProcess?.exitCode)
+            assertFalse(again.passed)
+            assertEquals(false, again.documentChanged)
+            assertEquals("easyexe 032", saved.readText())
+        }
         runtime.clearOptionalData()
         assertEquals("easyexe 032", saved.readText())
     }

@@ -106,7 +106,11 @@ internal class WinePrefix(
             val ready = socket && serverTrace.started && serverTrace.childHandler && !foreground.isCompleted
             val client = if (!ready) null else runner.run(
                 if (graphics == null) module.wineConsoleCommand(test, external)
-                else listOf(module.command().first(), test.loader, "C:\\Notepad2.exe", "/n", "/f0", "C:\\editor.txt"),
+                // Wine 10's implicit explorer launch waits only 10 s for input idle. Let
+                // explorer initialize winex11 first, then create the editor on the default
+                // display. No named or sized virtual desktop. We observe explorer's exit.
+                else listOf(module.command().first(), test.loader, "C:\\windows\\system32\\explorer.exe",
+                    "/desktop", "C:\\Notepad2.exe", "/n", "/f0", "C:\\editor.txt"),
                 temp, launchEnv + mapOf(
                     "WINELOADERNOEXEC" to "1", "WINEDEBUG" to if (graphics == null) "+module,+loaddll" else "+loaddll",
                 ),
@@ -117,7 +121,7 @@ internal class WinePrefix(
                 if (kotlinx.coroutines.withTimeoutOrNull(15_000) { foreground.await() } == null) {
                     foreground.cancel()
                     foreground.join()
-                    error("Editor saiu com ${client.exitCode} · servidor não encerrou em 15 s. Confira editor.txt ao reabrir.")
+                    error("Explorer saiu com ${client.exitCode} · servidor não encerrou em 15 s. Confira editor.txt ao reabrir.")
                 }
             }
             val server = foreground.await()
@@ -133,7 +137,7 @@ internal class WinePrefix(
                     when {
                         client == null -> "Notepad2 · cliente não iniciado"
                         client.timedOut -> "Notepad2 · tempo esgotado"
-                        client.exitCode != 0 -> "Notepad2 · saída ${client.exitCode} · editor.txt alterado=$changed"
+                        client.exitCode != 0 -> "Notepad2 · explorer saiu com ${client.exitCode} · editor.txt alterado=$changed"
                         !passed -> "Notepad2 · edição não confirmada · editor.txt alterado=$changed"
                         else -> "Notepad2 · editor.txt alterado · reabra para verificar"
                     }
@@ -147,7 +151,7 @@ internal class WinePrefix(
                 registry -> "Prefixo parcial · registro presente"
                 else -> "Prefixo não inicializado"
             }
-            val summary = "${mode.label} · $state · wineserver=${server.exitCode} · ${if (graphics == null) "console" else "editor"}=${client?.exitCode ?: "não iniciado"}"
+            val summary = "${mode.label} · $state · wineserver=${server.exitCode} · ${if (graphics == null) "console" else "explorer"}=${client?.exitCode ?: "não iniciado"}"
             val events = buildList {
                 fun log(name: String, result: ProcessResult, expected: Int) {
                     for ((channel, value) in listOf("stdout" to result.stdout, "stderr" to result.stderr)) {
@@ -162,7 +166,7 @@ internal class WinePrefix(
                         exitCode = result.exitCode, error = result.timedOut || result.exitCode != expected))
                 }
                 log("wineserver", server, 0)
-                if (client != null) log(if (graphics == null) "console" else "Notepad2", client, expectedExit)
+                if (client != null) log(if (graphics == null) "console" else "explorer", client, expectedExit)
                 add(Event(summary, error = !passed))
             }
             ProbeResult(passed, summary, events, client ?: server, serverProcess = server, prefixRegistry = registry,

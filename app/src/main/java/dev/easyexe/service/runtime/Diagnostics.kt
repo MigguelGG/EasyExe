@@ -86,12 +86,12 @@ internal class Diagnostics {
     fun recordEditor(result: ProbeResult, connections: Int) {
         val client = result.process
         val native = listOfNotNull(
-            if (result.clientStarted == true) client.wineTrace?.nativeStatus(client.exitCode)?.let { "editor: $it" } else null,
+            if (result.clientStarted == true) client.wineTrace?.nativeStatus(client.exitCode)?.let { "sessão gráfica: $it" } else null,
             result.serverProcess?.let { it.wineTrace?.nativeStatus(it.exitCode) }?.let { "servidor: $it" },
         ).joinToString(" · ")
         editor = native.takeIf { it.isNotEmpty() }?.plus("\n").orEmpty() + "Notepad2 · X11 aceitas=$connections · servidor=${result.serverProcess?.exitCode}" +
             if (result.clientStarted == true) {
-                " · exit=${client.exitCode} · timeout=${client.timedOut} · ${client.elapsedMs} ms" +
+                " · explorer=${client.exitCode} · timeout=${client.timedOut} · ${client.elapsedMs} ms" +
                     " · ${client.wineTrace?.graphics()} · documento alterado=${result.documentChanged}"
             } else " · cliente não iniciado"
     }
