@@ -33,8 +33,10 @@ for pkg in wine64 libunwind8 liblzma5; do
 done
 base=usr/lib/x86_64-linux-gnu
 dpkg-deb --fsys-tarfile "$work"/libwine_*.deb | tar -xC "$work" \
-    "./$base/wine/x86_64-unix/ntdll.so" ./usr/share/doc/libwine/copyright ./usr/share/wine/nls \
+    "./$base/wine/x86_64-unix/ntdll.so" ./usr/share/wine/wine.inf ./usr/share/doc/libwine/copyright ./usr/share/wine/nls \
     "./$base/wine/x86_64-windows/"{ntdll,kernel32,kernelbase,apisetschema}.dll "./$base/wine/x86_64-windows/wineboot.exe"
+cp "$work/usr/share/wine/wine.inf" "$assets/wine/"
+echo "8d7db4129d52e45b01cae2a016fea60dd61965a24594b7281d1b7981618b5243  $assets/wine/wine.inf" | sha256sum -c -
 cp "$work/usr/lib/wine/wine64" "$lib/libwine_loader.so"
 cp "$work/usr/lib/wine/wineserver64" "$lib/libwine_server.so"
 cp "$work/usr/share/wine/nls/"{l_intl,locale,sortdefault}.nls "$assets/wine/"

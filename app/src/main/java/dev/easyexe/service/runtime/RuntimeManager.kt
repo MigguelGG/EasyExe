@@ -146,7 +146,7 @@ internal class RuntimeManager(
     }
 
     suspend fun runEditor(program: WindowsProgram, pack: GraphicsPack, display: Int, cookie: ByteArray) =
-        wineTest(server = true, prefix = true) { module, wine ->
+        wineTest(server = true, prefix = true, graphics = true) { module, wine ->
             check(module.supportsWineGuestRx) { "Atualize o Box64 para 0.4.4-6." }
             val root = storage.graphicsDirectory()
             val mounted = pack.mount(root, wine)
@@ -161,7 +161,7 @@ internal class RuntimeManager(
     }
 
     private suspend fun wineTest(
-        server: Boolean = false, prefix: Boolean = false,
+        server: Boolean = false, prefix: Boolean = false, graphics: Boolean = false,
         run: suspend (Box64Package, WineVersion) -> ProbeResult,
     ) = mutex.withLock {
         withContext(Dispatchers.IO) {
@@ -171,7 +171,7 @@ internal class RuntimeManager(
             }
             val wine = discoverWine()
             check(!server || (module.supportsWineServer && wine.hasServer)) { "Atualize Box64 e Wine Lab." }
-            wine.inSession(storage.startSession(), if (prefix) storage else null) { test -> run(module, test) }
+            wine.inSession(storage.startSession(), if (prefix) storage else null, graphics) { test -> run(module, test) }
         }
     }
 

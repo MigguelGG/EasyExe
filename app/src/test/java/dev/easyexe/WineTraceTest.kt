@@ -69,6 +69,18 @@ class WineTraceTest {
         assertFalse(detail.contains("private"))
     }
 
+    @Test fun signalNeedsKernelMetadataAndDistinguishesChildren() {
+        val trace = WineTrace()
+        assertTrue(trace.nativeStatus(159)!!.contains("não confirmado"))
+        trace.consume("EasyExe: host pid=59")
+        trace.consume("EasyExe: SIGSYS 62 63 1 3221225655 291 /private")
+        assertNull(trace.nativeStatus(0))
+        trace.consume("EasyExe: SIGSYS 62 63 1 3221225655 291")
+        assertEquals("SIGSYS filho pid=62 tid=63 SYS_SECCOMP arch=ARM64 syscall=291", trace.nativeStatus(0))
+        trace.consume("EasyExe: SIGSYS 59 61 0")
+        assertEquals("SIGSYS principal pid=59 tid=61 si_code=0", trace.nativeStatus(159))
+    }
+
     @Test fun noTruncationAtExactCapacity() {
         for (n in listOf(4095, 4096, 4097, 8191, 8192)) {
             val data = "a".repeat(n - 1) + "b"

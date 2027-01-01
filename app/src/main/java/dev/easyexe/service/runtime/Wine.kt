@@ -44,7 +44,7 @@ internal class WinePackage(private val directory: File, private val apk: File? =
     }
 
     // Wine resolves its PE directory relative to the canonical path of Unix ntdll.
-    suspend fun <T> inSession(cache: File, storage: RuntimeStorage? = null, run: suspend (WineVersion) -> T): T {
+    suspend fun <T> inSession(cache: File, storage: RuntimeStorage? = null, graphics: Boolean = false, run: suspend (WineVersion) -> T): T {
         verify()
         val root = Files.createTempDirectory(cache.toPath(), "wine-").toFile()
         try {
@@ -60,6 +60,17 @@ internal class WinePackage(private val directory: File, private val apk: File? =
                 val windows = Files.createDirectory(root.resolve("x86_64-windows").toPath())
                 ZipFile(checkNotNull(apk)).use { zip ->
                     check(zip.getEntry("assets/wine/ping.exe") != null) { "Atualize o Wine Lab para 10.0-3." }
+                    if (graphics) {
+                        val inf = DataPack("wine-inf", VERSION, 143799,
+                            "8d7db4129d52e45b01cae2a016fea60dd61965a24594b7281d1b7981618b5243")
+                        val entry = checkNotNull(zip.getEntry("assets/wine/wine.inf")) {
+                            "Atualize o Wine Lab para 10.0-4. Falta wine.inf."
+                        }
+                        val installed = storage.installData(inf) { zip.getInputStream(entry) }
+                        // Preserve the original Debian file date, used by Wine to detect registry updates.
+                        Files.setLastModifiedTime(installed.toPath(), java.nio.file.attribute.FileTime.fromMillis(1750921248000L))
+                        Files.createSymbolicLink(root.resolve("share/wine/wine.inf").toPath(), installed.toPath())
+                    }
                     storage.checkSpace(data.values, native("ntdll").length())
                     for ((name, pack) in data) {
                         val entry = checkNotNull(zip.getEntry("assets/wine/$name")) { "Ausente no Wine Lab: $name" }

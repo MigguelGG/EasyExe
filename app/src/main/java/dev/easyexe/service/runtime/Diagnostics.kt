@@ -69,7 +69,7 @@ internal class Diagnostics {
         BRIDGE("Servidor interno aberto · aguardando Wine"),
         CLIENT("Wine conectado ao socket local"),
         AUTH("Servidor aceitou a sessão X11 do Wine"),
-        VISIBLE("Janela X11 mapeada · confirme o editor no celular"),
+        VISIBLE("Notepad2 mapeado com pixels · confirme a janela no celular"),
         UNAVAILABLE("Consulta da janela X11 falhou"),
     }
 
@@ -85,7 +85,11 @@ internal class Diagnostics {
 
     fun recordEditor(result: ProbeResult, connections: Int) {
         val client = result.process
-        editor = "Notepad2 · X11 aceitas=$connections · servidor=${result.serverProcess?.exitCode}" +
+        val native = listOfNotNull(
+            if (result.clientStarted == true) client.wineTrace?.nativeStatus(client.exitCode)?.let { "editor: $it" } else null,
+            result.serverProcess?.let { it.wineTrace?.nativeStatus(it.exitCode) }?.let { "servidor: $it" },
+        ).joinToString(" · ")
+        editor = native.takeIf { it.isNotEmpty() }?.plus("\n").orEmpty() + "Notepad2 · X11 aceitas=$connections · servidor=${result.serverProcess?.exitCode}" +
             if (result.clientStarted == true) {
                 " · exit=${client.exitCode} · timeout=${client.timedOut} · ${client.elapsedMs} ms" +
                     " · ${client.wineTrace?.graphics()} · documento alterado=${result.documentChanged}"
@@ -160,6 +164,15 @@ internal class Diagnostics {
                     appendLine(if (detail.length > 520) detail.take(517) + "..." else detail)
                 }
             }
-        }.toByteArray().also { check(it.size <= 4096) { "Relatório excede 4 KiB." } }
+        }.let { text ->
+            val bytes = text.toByteArray()
+            if (bytes.size <= 4096) bytes else {
+                // Keep hardware and editor failure first, truncate only at a UTF-8 boundary.
+                val note = "\n[relatório truncado]".toByteArray()
+                var end = 4096 - note.size
+                while ((bytes[end].toInt() and 0xc0) == 0x80) end--
+                bytes.copyOf(end) + note
+            }
+        }
     }
 }

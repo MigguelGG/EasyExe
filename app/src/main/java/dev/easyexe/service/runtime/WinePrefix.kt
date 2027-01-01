@@ -88,7 +88,7 @@ internal class WinePrefix(
             val serverTrace = WineTrace()
             val foreground = async {
                 runner.run(module.wineServerCommand(test, versionOnly = false), temp, launchEnv,
-                    trace = serverTrace, timeoutMillis = if (graphics == null) 20_000 else 630_000).also { failed.set(it.timedOut || it.exitCode != 0) }
+                    trace = serverTrace, timeoutMillis = if (graphics == null) 60_000 else 630_000).also { failed.set(it.timedOut || it.exitCode != 0) }
             }
             // bind() makes the path visible before listen(). Wine 10 prints its -d1
             // startup message only after open_master_socket() has returned.
@@ -106,11 +106,11 @@ internal class WinePrefix(
             val ready = socket && serverTrace.started && serverTrace.childHandler && !foreground.isCompleted
             val client = if (!ready) null else runner.run(
                 if (graphics == null) module.wineConsoleCommand(test, external)
-                else listOf(module.command().first(), test.loader, "C:\\Notepad2.exe", "C:\\editor.txt"),
+                else listOf(module.command().first(), test.loader, "C:\\Notepad2.exe", "/n", "/f0", "C:\\editor.txt"),
                 temp, launchEnv + mapOf(
                     "WINELOADERNOEXEC" to "1", "WINEDEBUG" to if (graphics == null) "+module,+loaddll" else "+loaddll",
                 ),
-                trace = WineTrace(existingRegistry), timeoutMillis = if (graphics == null) 10_000 else 600_000, serverFailed = failed::get,
+                trace = WineTrace(existingRegistry), timeoutMillis = if (graphics == null) 35_000 else 600_000, serverFailed = failed::get,
             )
             if (graphics != null && client != null && !foreground.isCompleted) {
                 // Do not strand the UI for ten minutes if an auxiliary service stays alive.
@@ -123,14 +123,20 @@ internal class WinePrefix(
             val server = foreground.await()
             val registry = hasRegistry()
             val expectedExit = if (external) 0 else 47
-            val passed = client != null && !client.stoppedForServer && client.exitCode == expectedExit &&
+            val changed = graphics?.let { it.fingerprint(prefix) != before }
+            val passed = changed != false && client != null && !client.stoppedForServer && client.exitCode == expectedExit &&
                 (external || client.stdout == "easyexe-windows-x64/1\n") && server.exitCode == 0 &&
                 mode.confirmedMode(client) && mode.confirmedMode(server) &&
                 registry && prefix.resolve("drive_c/windows/system32/kernel32.dll").isFile
-            val changed = graphics?.let { it.fingerprint(prefix) != before }
             val state = when {
                 graphics != null -> {
-                    "Notepad2 · editor.txt alterado=$changed · confirme a janela no X11"
+                    when {
+                        client == null -> "Notepad2 · cliente não iniciado"
+                        client.timedOut -> "Notepad2 · tempo esgotado"
+                        client.exitCode != 0 -> "Notepad2 · saída ${client.exitCode} · editor.txt alterado=$changed"
+                        !passed -> "Notepad2 · edição não confirmada · editor.txt alterado=$changed"
+                        else -> "Notepad2 · editor.txt alterado · reabra para verificar"
+                    }
                 }
                 external && client?.timedOut == true -> "Tempo esgotado no console"
                 external && passed -> "Console externo · saída 0"

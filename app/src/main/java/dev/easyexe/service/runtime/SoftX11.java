@@ -16,9 +16,27 @@ public final class SoftX11 {
     public final AtomicInteger accepted = new AtomicInteger(), images = new AtomicInteger(),
                                errors = new AtomicInteger();
     public volatile int lastError;
+    public volatile boolean editorMapped, editorPixels;
+    private static final byte[] EDITOR_CLASS =
+        "notepad2.exe".getBytes(StandardCharsets.US_ASCII);
+
+    private static boolean editorClass(byte[] value) {
+        if (value.length <= EDITOR_CLASS.length || value[EDITOR_CLASS.length] != 0) return false;
+        for (int i = 0; i < EDITOR_CLASS.length; i++)
+            if (Character.toLowerCase(value[i] & 255) != EDITOR_CLASS[i]) return false;
+        return true;
+    }
+
+    // Latch evidence even if Wine destroys the surface before Compose polls.
+    private void observe(Surface s) {
+        if (s.editor && s.mapped && s.parent == ROOT && s.w >= 80 && s.h >= 40) {
+            editorMapped = true;
+            if (s.painted) editorPixels = true;
+        }
+    }
     private static final class Surface {
         int x, y, w, h, parent, depth, background;
-        boolean mapped;
+        boolean mapped, editor, painted;
         int[] pixels;
         final Map<Integer, Prop> props = new HashMap<>();
         final Map<Client, Integer> listeners = new HashMap<>();
@@ -143,13 +161,12 @@ public final class SoftX11 {
     }
     public synchronized void input(int type, int code, int x, int y) throws IOException {
         int id = active();
-        if (id == ROOT)
-            return;
-        Surface win = surfaces.get(id);
         if (type >= 4) {
-            mouseX = x;
-            mouseY = y;
+            mouseX = Math.max(0, Math.min(W - 1, x));
+            mouseY = Math.max(0, Math.min(H - 1, y));
         }
+        if (id == ROOT) return;
+        Surface win = surfaces.get(id);
         if (focus != id) {
             focus = id;
             notifyWindow(id, 1 << 21, event(9, 3).putInt(id));
@@ -412,7 +429,13 @@ public final class SoftX11 {
                     break;
                 case 8:
                 case 10:
+                    if (s == null) {
+                        error(op, 3);
+                        break;
+                    }
+                    if (s.mapped == (op == 8)) break;
                     s.mapped = op == 8;
+                    observe(s);
                     notifyWindow(id, 1 << 17, event(s.mapped ? 19 : 18, 0).putInt(id).putInt(id));
                     if (s.mapped) {
                         notifyWindow(id, 1 << 15,
@@ -435,10 +458,14 @@ public final class SoftX11 {
                         error(op, 2);
                         break;
                     }
-                    if (w != s.w || h != s.h)
+                    boolean resized = w != s.w || h != s.h;
+                    if (resized) {
                         s.pixels = null;
+                        s.painted = false;
+                    }
                     s.w = w;
                     s.h = h;
+                    observe(s);
                     notifyWindow(id, 1 << 17,
                         event(22, 0)
                             .putInt(id)
@@ -448,6 +475,9 @@ public final class SoftX11 {
                             .putShort((short) s.y)
                             .putShort((short) w)
                             .putShort((short) h));
+                    if (s.mapped && resized)
+                        notifyWindow(id, 1 << 15,
+                            event(12, 0).putInt(id).putInt(0).putShort((short) w).putShort((short) h));
                     break;
                 case 14:
                     if (s == null) {
@@ -503,6 +533,10 @@ public final class SoftX11 {
                         propertyBytes += bytes;
                     } else
                         s.props.remove(other);
+                    if (other == 67) { // WM_CLASS, never record the title or document name.
+                        s.editor = op == 18 && editorClass(s.props.get(other).data);
+                        observe(s);
+                    }
                     if (old != null)
                         propertyBytes -= old.data.length;
                     if (op == 18 || old != null)
@@ -703,16 +737,18 @@ public final class SoftX11 {
                                 continue;
                             int index = (j + y) * s.w + x + i,
                                 offset = (put ? 24 : 32) + j * stride + (mono ? i / 8 : i * 4);
-                            if (put)
+                            if (put) {
                                 image[index] = mono ? (io.get(offset) >> (i % 8)) & 1 : io.getInt(offset);
-                            else if (mono)
+                                s.painted = true;
+                            } else if (mono)
                                 io.put(offset, (byte) (io.get(offset) | ((image[index] & 1) << (i % 8))));
                             else
                                 io.putInt(offset, image[index]);
                         }
-                    if (put)
+                    if (put) {
+                        observe(s);
                         images.incrementAndGet();
-                    else
+                    } else
                         send(io);
                     break;
                 case 78:

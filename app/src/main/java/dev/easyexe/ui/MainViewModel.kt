@@ -203,7 +203,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                 bridge.connections == 0 -> DisplayStage.BRIDGE
                                 bridge.accepted == 0 -> DisplayStage.CLIENT
                                 else -> try {
-                                    if (withContext(Dispatchers.Default) { bridge.screen.visible() }) DisplayStage.VISIBLE
+                                    if (bridge.screen.editorPixels) DisplayStage.VISIBLE
                                     else DisplayStage.AUTH
                                 } catch (e: CancellationException) {
                                     throw e
@@ -222,6 +222,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         observer.cancel()
                         val screen = bridge.screen
                         val line = "X11 · sockets=${bridge.connections} · aceitas=${bridge.accepted} · " +
+                            "Notepad2 mapeado=${screen.editorMapped} · pixels=${screen.editorPixels} · " +
                             "imagens=${screen.images.get()} · erros=${screen.errors.get()} · opcode=${screen.lastError}"
                         diagnostics.frameStats = line
                         record(Event(line))

@@ -12,7 +12,35 @@ internal class WineTrace(private val existingRegistry: Boolean? = null) {
     // Keep only allowlisted module names, never paths or arbitrary loader messages.
     private val graphicalModules = linkedSetOf<String>()
     private var noDriver = false
-    fun graphics() = "módulos=${graphicalModules.joinToString(",").ifEmpty { "sem registro" }} · nodrv=$noDriver"
+    private var shmUnavailable = false
+    private var rootPid: String? = null
+    private var sysSignal: String? = null
+
+    // Child processes can inherit stderr. Compare the sender with the first Box64
+    // marker on this pipe instead of blaming the foreground program for every signal.
+    fun nativeStatus(exit: Int): String? = sysSignal ?: when (exit) {
+        159 -> "exit 159 · SIGSYS não confirmado"
+        else -> null
+    }
+
+    private fun nativeLine(line: String) {
+        if (rootPid == null) rootPid = host.matchEntire(line)?.groupValues?.get(1)
+        val fields = sigsys.matchEntire(line)?.groupValues ?: return
+        val (pid, tid, code, arch, number) = fields.drop(1)
+        if (sysSignal != null && pid != rootPid) return
+        val origin = when {
+            rootPid == null -> "origem incerta"
+            rootPid == pid -> "principal"
+            else -> "filho"
+        }
+        val detail = if (code == "1" && number.isNotEmpty()) {
+            val abi = if (arch == "3221225655") "ARM64" else arch
+            "SYS_SECCOMP arch=$abi syscall=$number"
+        } else "si_code=$code"
+        sysSignal = "SIGSYS $origin pid=$pid tid=$tid $detail"
+    }
+
+    fun graphics() = "módulos=${graphicalModules.joinToString(",").ifEmpty { "sem registro" }} · nodrv=$noDriver · fallback SHM=$shmUnavailable · falha boot=$bootFailed"
 
     private fun loader(line: String): Boolean {
         if ("nodrv_CreateWindow" in line) noDriver = true
@@ -62,6 +90,12 @@ internal class WineTrace(private val existingRegistry: Boolean? = null) {
 
     // Do not retain Wine protocol arguments (paths, registry data, etc.).
     fun consume(line: String): Boolean {
+        if (line == "EasyExe: X11 shmget unavailable") {
+            if (shmUnavailable) return false
+            shmUnavailable = true
+        }
+        if ("wine: failed to update" in line && "wine.inf" in line) bootFailed = true
+        if (line.startsWith("EasyExe: ")) nativeLine(line)
         if (line == INTERPRETER || line == DISPATCH || line == FALLBACK) {
             if (markers.add(line)) return true
             repeats++
@@ -139,6 +173,7 @@ internal class WineTrace(private val existingRegistry: Boolean? = null) {
             FALLBACK in markers -> if (DISPATCH in markers) "Dynarec + fallback" else "fallback"
             else -> "modo incerto"
         })
+        nativeStatus(exit)?.let { add(it) }
         fallbackReason?.let { add("motivo=$it") }
         if (repeats > 0) add("repetições=$repeats")
         if (server) {
@@ -162,6 +197,8 @@ internal class WineTrace(private val existingRegistry: Boolean? = null) {
     }.joinToString(" · ")
 
     private companion object {
+        val host = Regex("EasyExe: host pid=([0-9]{1,10})")
+        val sigsys = Regex("EasyExe: SIGSYS ([0-9]{1,10}) ([0-9]{1,10}) ([0-9]{1,10})(?: ([0-9]{1,10}) ([0-9]{1,10}))?")
         const val INTERPRETER = "EasyExe: interpreter"
         const val DISPATCH = "EasyExe: dispatch arm64"
         const val FALLBACK = "EasyExe: fallback"

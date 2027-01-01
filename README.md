@@ -1,6 +1,6 @@
-# EasyExe 0.3.2
+# EasyExe 0.3.3
 
-O EasyExe organiza programas Windows no Android em modo paisagem. A versão de teste oferece **console x64 experimental** e mantém a simulação separada. O alvo gráfico oficial é o [Notepad2 portátil x64](https://www.flos-freeware.ch/notepad2.html). A edição e o salvamento foram validados no Linux nativo e em ARM64 emulado com Box64, Bionic, Xvfb e registro preparado no Linux. A v0.3.2 inclui um ensaio de janela no Android, ainda sem validação física. A Alpha pública continua pendente.
+O EasyExe organiza programas Windows no Android em modo paisagem. A versão de teste oferece **console x64 experimental** e mantém a simulação separada. O alvo gráfico oficial é o [Notepad2 portátil x64](https://www.flos-freeware.ch/notepad2.html). A edição e o salvamento foram validados no Linux nativo e em ARM64 emulado com Box64, Bionic, Xvfb e registro preparado no Linux. A v0.3.3 inclui um ensaio de janela no Android, ainda sem validação física. A Alpha pública continua pendente.
 
 ## O que funciona
 
@@ -12,21 +12,21 @@ O EasyExe organiza programas Windows no Android em modo paisagem. A versão de t
 | Diagnósticos | ELF ARM64, Box64 x86-64 estático com interpretador ou Dynarec e ELF dinâmico com biblioteca compartilhada. |
 | Wine Lab | Wine 10.0 e prefixo mínimo de console. O console interno passou no Redmi na 0.2.9. O wineboot completo segue pendente no Android. |
 | CONSOLE X64 | Executa EXEs de console após confirmação do usuário. Teste de pai e filho aprovado em ARM64 emulado. Validação física desta versão pendente. |
-| NOTEPAD2 X64 | Em CONFIG, o APK integrado prepara automaticamente Box64, Wine, o editor e o servidor 2D interno. [Roteiro de teste e limitações](docs/notepad2-android.md). Janela no Android ainda sem confirmação física. |
+| NOTEPAD2 X64 | Em CONFIG, o APK integrado prepara automaticamente Box64, Wine, o editor e o servidor 2D interno. [Roteiro de teste e limitações](docs/redmi-033.md). Janela no Android ainda sem confirmação física. |
 | Atualizações | Consulta manual de Releases estáveis do GitHub. Sem atualização em segundo plano. |
 
 Veja [o guia da janela X11 e os resultados da 0.3.1](docs/x11.md), [os testes da versão 0.3.0](docs/notepad2.md), [o histórico do Wine](docs/wine.md), [arquitetura do runtime](docs/runtime.md) e [teste Unix](docs/unix.md).
 
-## Teste do Notepad2 no APK integrado 0.3.2
+## Teste do Notepad2 no APK integrado 0.3.3
 
-Instale apenas **EasyExe-0.3.2-debug.apk** em Android 10 ou superior com sistema ARM64. Reserve cerca de 400 MiB antes de instalar. Abra **CONFIG → NOTEPAD2 X64 → ABRIR**. Não precisa de conta, chave, rede, Termux, Python, ZIP externo ou APK complementar. O primeiro uso extrai os gráficos sob demanda e cadastra o editor em **INSTALADOS**. O botão **EXECUTAR** comum continua simulado. Para reabrir o texto, use de novo a ação de CONFIG.
+Em [Actions → EasyExe integrado](https://github.com/MigguelGG/EasyExe/actions/workflows/integrado.yml), baixe o artefato **EasyExe-Integrado** de uma execução aprovada. Extraia e instale apenas **EasyExe-Integrado.apk** em Android 10 ou superior com sistema ARM64. Reserve cerca de 400 MiB antes de instalar. Abra **CONFIG → NOTEPAD2 X64 → ABRIR**. Não precisa de conta, chave, rede, Termux, Python, ZIP externo ou APK complementar. O primeiro uso extrai os gráficos sob demanda e cadastra o editor em **INSTALADOS**. O botão **EXECUTAR** comum continua simulado. Para reabrir o texto, use de novo a ação de CONFIG.
 
-O teste é limitado a dez minutos. Salve com **CTRL+S** e feche pelo menu do editor. Excluir o item apaga o documento. Se não aparecer a janela, verifique **LOGS**, encerre e exporte o diagnóstico. O APK integrado é uma compilação local de teste. O fluxo padrão abaixo continua gerando a edição modular.
+O teste é limitado a dez minutos. Salve com **CTRL+S** e feche pelo menu do editor. Excluir o item apaga o documento. Se não aparecer a janela, verifique **LOGS**, encerre e exporte o diagnóstico. O APK integrado de teste usa o pacote dev.easyexe.lab. O fluxo padrão abaixo continua gerando a edição modular.
 
 ## Requisitos e instalação da edição modular
 
 - O app principal requer Android 8 (API 26) ou superior. O diagnóstico ARM64 exige sistema e processo ARM64 de 64 bits.
-- Os módulos opcionais requerem Android 10 (API 29) ou superior em ARM64. Para testar o prefixo com o console externo, atualize o EasyExe e o **Box64 0.4.4-6**. O Wine Lab 10.0-3 continua compatível se a assinatura coincidir. Não há requisito de root, QEMU no aparelho ou GPU específica.
+- Os módulos opcionais requerem Android 10 (API 29) ou superior em ARM64. Para testar o prefixo com o console externo, atualize o EasyExe e o **Box64 0.4.4-7**. Para gráficos use o Wine Lab 10.0-4 da mesma compilação. Não há requisito de root, QEMU no aparelho ou GPU específica.
 - Reserve cerca de 40 MiB para o Box64, extração e diagnóstico, além do app, do Wine Lab opcional e do espaço para cada arquivo importado. O sistema pode exigir mais espaço. O app reserva 8 MiB livres. O primeiro teste de prefixo precisa de mais 18 MiB para os dados compartilhados e uma cópia temporária de ntdll.so.
 
 **Versões públicas.** Quando disponíveis, use somente as [Releases oficiais](https://github.com/MigguelGG/EasyExe/releases). Baixe `EasyExe.apk` e, se desejar, `EasyExe-Box64.apk` e `EasyExe-Wine-Lab.apk` da mesma versão. Confira os arquivos em `SHA256SUMS`. Abra os APKs no Android, revise a origem e confirme a instalação de cada um. Os complementos aparecem nas configurações de aplicativos, sem ícone no launcher. O arquivo de fontes do Wine é para consulta e redistribuição. Ele não precisa ir para o telefone.

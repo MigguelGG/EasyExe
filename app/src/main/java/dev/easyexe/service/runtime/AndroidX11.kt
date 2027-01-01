@@ -34,6 +34,10 @@ internal class AndroidX11 : Closeable {
                     }
                     attempts.incrementAndGet()
                     peers.add(client)
+                    if (closed) {
+                        disconnect(client)
+                        break
+                    }
                     thread(isDaemon = true, name = "Wine-X11") {
                         try {
                             if (!closed) screen.serve(client.inputStream, client.outputStream)

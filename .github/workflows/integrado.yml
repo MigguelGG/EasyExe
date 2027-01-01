@@ -1,0 +1,65 @@
+name: EasyExe integrado
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'wine/**'
+      - 'box64/**'
+      - 'experiments/**'
+      - 'gradle/**'
+      - '*.gradle.kts'
+      - '.github/workflows/integrado.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  integrado:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Compilar módulos ARM64 e Wine Lab
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358"
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build
+          ./gradlew --max-workers=2 -PwineLab=true clean :box64:assembleDebug :wine:assembleDebug
+      - name: Recuperar apenas os dados gráficos da distribuição anterior
+        run: |
+          curl -fLsS --retry 3 https://raw.githubusercontent.com/MigguelGG/EasyExe/e47ec65412235f6122592dabd4bf5a99701d7dd5/EasyExe-Teste.apk -o "$RUNNER_TEMP/base.apk"
+          echo "7b883f26bd877884be3281690e53bf650eeb1d2129b7fc4b3a1b219d040a8b97  $RUNNER_TEMP/base.apk" | sha256sum -c -
+          unzip -p "$RUNNER_TEMP/base.apk" assets/graphics.zip > "$RUNNER_TEMP/graphics.zip"
+          python3 experiments/wine/offline-apk.py "$RUNNER_TEMP/graphics.zip" "$RUNNER_TEMP/integrado"
+      - name: Montar, testar e validar o APK integrado
+        run: |
+          ./gradlew --max-workers=2 -PofflineRuntime="$RUNNER_TEMP/integrado" :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+          cp app/build/outputs/apk/debug/app-debug.apk EasyExe-Integrado.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/apksigner" verify --min-sdk-version 29 EasyExe-Integrado.apk
+          "$tools/zipalign" -c -P 16 4 EasyExe-Integrado.apk
+          "$tools/aapt" dump badging EasyExe-Integrado.apk | grep "package: name='dev.easyexe.lab'"
+          python3 experiments/wine/verify-integrated.py EasyExe-Integrado.apk "$RUNNER_TEMP/integrado"
+          sha256sum EasyExe-Integrado.apk | tee SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Wine-Fontes
+          path: wine/build/source/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: EasyExe-Integrado
+          compression-level: 0
+          if-no-files-found: error
+          path: |
+            EasyExe-Integrado.apk
+            SHA256SUMS

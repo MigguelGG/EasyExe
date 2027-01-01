@@ -130,7 +130,7 @@
  GOW(nl_langinfo_l, pFip)
 --- a/src/wrapped/wrappedlibc.c
 +++ b/src/wrapped/wrappedlibc.c
-@@ -3465,6 +3465,43 @@
+@@ -3465,6 +3465,57 @@
  
  #ifdef ANDROID
 +#include <langinfo.h>
@@ -140,6 +140,20 @@
 +{
 +    const char* compat = getenv("BOX64_EASYEXE_WINE");
 +    return compat && !strcmp(compat, "10.0~repack-6");
++}
++
++#include <sys/shm.h>
++// Wine 10 winex11 probes SysV IPC even when the X server has no MIT-SHM.
++// Report unavailable before requesting a segment. Wine then uses XPutImage.
++EXPORT int my_easyexe_shmget(x64emu_t* emu, int key, size_t size, int flags)
++{
++    if (key == IPC_PRIVATE && easyexe_debian_wine() && getenv("DISPLAY")) {
++        static const char note[] = "EasyExe: X11 shmget unavailable\n";
++        (void)write(2, note, sizeof(note) - 1);
++        errno = ENOSYS;
++        return -1;
++    }
++    return shmget(key, size, flags);
 +}
 +
 +// GNU libc's x86-64 C-locale ABI exposes tables indexed by every byte,
@@ -331,7 +345,8 @@
 --- a/src/wrapped/wrappedlibc_private.h
 +++ b/src/wrapped/wrappedlibc_private.h
 @@ -1894,6 +1894,6 @@
- GO(shmget, iFiLi)
+-GO(shmget, iFiLi)
++GO2(shmget, iFEiLi, my_easyexe_shmget)
  GOW(shutdown, iFii)
 -GOWM(__sigaction, iFEipp)
 -GOWM(sigaction, iFEipp)
@@ -369,3 +384,127 @@
 +#endif
      if(!ret && len) {
          updateProtection((uintptr_t)addr, len, prot);
+--- a/src/libtools/signals.c
++++ b/src/libtools/signals.c
+@@ -1322,8 +1322,47 @@
+     }
+ }
+ 
++#ifdef ANDROID
++// Only numeric kernel metadata. No formatting, allocation, guest execution
++// or retry in the signal handler. Preserve the fatal disposition.
++static char* easy_number(char* dst, unsigned value)
++{
++    char digits[10];
++    int n = 0;
++    do { digits[n++] = '0' + value % 10; value /= 10; } while (value);
++    *dst++ = ' ';
++    while (n) *dst++ = digits[--n];
++    return dst;
++}
++
++static void easy_sigsys(int sig, siginfo_t* info, void* unused)
++{
++    char line[112] = "EasyExe: SIGSYS";
++    char* end = line + sizeof("EasyExe: SIGSYS") - 1;
++    end = easy_number(end, getpid());
++    end = easy_number(end, gettid());
++    end = easy_number(end, info->si_code);
++    if (info->si_code == SYS_SECCOMP) {
++        end = easy_number(end, info->si_arch);
++        end = easy_number(end, info->si_syscall);
++    }
++    *end++ = '\n';
++    ssize_t written = write(STDERR_FILENO, line, end - line);
++    (void)written;
++    struct sigaction fatal = {0};
++    fatal.sa_handler = SIG_DFL;
++    if (sigaction(sig, &fatal, NULL) || raise(sig)) _exit(128 + sig);
++}
++#endif
++
+ void my_sigactionhandler(int32_t sig, siginfo_t* info, void * ucntx)
+ {
++#ifdef ANDROID
++    if (sig == SIGSYS && info && info->si_code == SYS_SECCOMP) {
++        easy_sigsys(sig, info, ucntx);
++        return;
++    }
++#endif
+     sig = signal_to_x64(sig);
+     x64emu_t* emu = thread_get_emu_no_create();
+     if (defer_signal(emu, sig, info))
+@@ -1756,6 +1795,16 @@
+ #endif
+ void init_signal_helper(box64context_t* context)
+ {
++#ifdef ANDROID
++    if (getenv("BOX64_EASYEXE_WINE")) {
++        struct sigaction previous = {0}, monitor = {0};
++        monitor.sa_sigaction = easy_sigsys;
++        monitor.sa_flags = SA_SIGINFO | SA_RESETHAND;
++        if (!sigaction(SIGSYS, NULL, &previous) && previous.sa_handler == SIG_DFL &&
++            !sigaction(SIGSYS, &monitor, NULL))
++            dprintf(STDERR_FILENO, "EasyExe: host pid=%d\n", (int)getpid());
++    }
++#endif
+     // setup signal handling
+     for(int i=0; i<=MAX_SIGNAL; ++i) {
+         context->signals[i] = 0;    // SIG_DFL
+--- a/src/emu/x64syscall.c
++++ b/src/emu/x64syscall.c
+@@ -1,5 +1,8 @@
+ #define _GNU_SOURCE         /* See feature_test_macros(7) */
+ #include <stdint.h>
++#ifdef ANDROID
++#include <android/api-level.h>
++#endif
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -561,6 +564,12 @@
+         S_RAX = my_syscall_user_dispatch_prctl(emu, R_RSI, R_RDX, R_R10, (void*)R_R8);
+         return;
+     }
++#ifdef ANDROID
++    if (s == 332 && android_get_device_api_level() <= 29) {
++        S_RAX = -ENOSYS;
++        return;
++    }
++#endif
+     // check wrapper first
+     uint32_t cnt = sizeof(syscallwrap) / sizeof(scwrap_t);
+     if(s<cnt && syscallwrap[s].nats) {
+@@ -1076,6 +1085,12 @@
+ {
+     static uint32_t warned = 0;
+     uint32_t s = R_EDI;
++#ifdef ANDROID
++    if (s == 332 && android_get_device_api_level() <= 29) {
++        errno = ENOSYS;
++        return -1;
++    }
++#endif
+     printf_dump(LOG_DEBUG, "%04d| %p: Calling libc syscall 0x%02X (%d) %p %p %p %p %p\n", GetTID(), (void*)R_RIP, s, s, (void*)R_RSI, (void*)R_RDX, (void*)R_RCX, (void*)R_R8, (void*)R_R9);
+     if (s == 157 && S_ESI == PR_SET_SYSCALL_USER_DISPATCH) {
+         long ret = my_syscall_user_dispatch_prctl(emu, R_RDX, R_RCX, R_R8, (void*)R_R9);
+--- a/src/wrapped/wrappedlibc.c
++++ b/src/wrapped/wrappedlibc.c
+@@ -1671,8 +1671,17 @@
+ }
+ EXPORT int my___fxstat64(x64emu_t *emu, int vers, int fd, void* buf) __attribute__((alias("my___fxstat")));
+ 
++#ifdef ANDROID
++#include <android/api-level.h>
++#endif
+ EXPORT int my_statx(x64emu_t* emu, int dirfd, void* path, int flags, uint32_t mask, void* buf)
+ {
++#ifdef ANDROID
++    if (android_get_device_api_level() <= 29) {
++        errno = ENOSYS;
++        return -1;
++    }
++#endif
+     if(my->statx)
+         return my->statx(dirfd, path, flags, mask, buf);
+     #ifdef __NR_statx
