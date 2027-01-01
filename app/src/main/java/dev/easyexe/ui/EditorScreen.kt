@@ -132,7 +132,7 @@ private class EditorView(context: Context, val input: EditorInput) : View(contex
         canvas.drawBitmap(bitmap, null, bounds, null)
     }
     override fun onDetachedFromWindow() {
-        if (touching) input.post { screen.input(5, 1, 0, 0) }
+        if (touching) input.post { screen.releaseTouch() }
         touching = false
         super.onDetachedFromWindow()
     }
@@ -157,7 +157,6 @@ private class EditorView(context: Context, val input: EditorInput) : View(contex
         if (type == 6 && !moving.compareAndSet(false, true)) return true
         input.post {
             try {
-                if (type == 4) screen.input(6, 0, x, y)
                 screen.input(type, if (type == 6) 0 else 1, x, y)
             } finally {
                 if (type == 6) moving.set(false)

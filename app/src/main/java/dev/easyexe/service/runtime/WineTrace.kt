@@ -95,7 +95,7 @@ internal class WineTrace(private val existingRegistry: Boolean? = null, private 
             serverSession.protocol(line)
             return false
         }
-        (serverSession ?: clientSession)?.observe(line)
+        if (line != INTERPRETER) (serverSession ?: clientSession)?.observe(line, serverSession != null)
         if (line == "EasyExe: X11 shmget unavailable") {
             if (shmUnavailable) return false
             shmUnavailable = true

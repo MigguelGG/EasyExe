@@ -51,12 +51,14 @@ internal class SessionHistory {
     private val samples = java.util.ArrayDeque<String>()
     private val start = System.nanoTime()
 
-    fun sample(stats: String): ByteArray {
+    fun sample(stats: String, details: String = ""): ByteArray {
         val elapsed = (System.nanoTime() - start) / 1_000_000
         samples.addLast("+${elapsed}ms $stats")
         if (samples.size > 20) samples.removeFirst()
+        // Preserve the latest crash context once, independently of the oldest sample.
+        val context = if (details.isEmpty()) "" else "\n" + details.take(2600) + "\n"
         while (true) {
-            val bytes = samples.joinToString("\n", "\n--- Amostras da sessão ---\n", "\n").toByteArray()
+            val bytes = samples.joinToString("\n", context + "\n--- Amostras da sessão ---\n", "\n").toByteArray()
             if (bytes.size <= 12288) return bytes
             samples.removeFirst()
         }

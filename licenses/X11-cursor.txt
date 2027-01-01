@@ -1,0 +1,6 @@
+cursor.bdf, X.Org font-cursor-misc 1.0.4
+https://www.x.org/releases/individual/font/font-cursor-misc-1.0.4.tar.xz
+Archive SHA-256 25d9c9595013cb8ca08420509993a6434c917e53ca1fec3f63acd45a19d4f982
+Unmodified cursor.bdf SHA-256 308e987d461e1458860e179467924566d7a0e1c4c7046d8abe0cb86271e6ca53
+Original COPYING and BDF copyright statement:
+"These ""glyphs"" are unencumbered"

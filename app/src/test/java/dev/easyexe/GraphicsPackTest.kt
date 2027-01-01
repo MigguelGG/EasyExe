@@ -62,6 +62,8 @@ class GraphicsPackTest {
         val temp = folder.newFolder("temp")
         val env = session.environment(WineVersion(folder.root), temp)
         assertEquals(":1234", env["DISPLAY"])
+        assertEquals(temp.resolve("icons").path, env["XCURSOR_PATH"])
+        assertTrue(temp.resolve("icons").isDirectory)
         val bytes = temp.resolve("Xauthority").readBytes()
         assertEquals(48, bytes.size)
         assertEquals("1234", String(bytes, 6, 4))

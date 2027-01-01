@@ -234,7 +234,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             "Android(toque/combo/fechar)=${x.touches}/${x.chords}/${x.closeRequests} " +
                             "X11(clique/tecla)=${x.clicks}/${x.keyPresses} fila=${x.queued} " +
                             "escritos=${x.written} semDestino=${x.missing} req=${x.requests} op=${x.lastOp} " +
+                            "xid(editor/foco/toque)=${x.liveEditor}/${x.focus}/${x.inputWindow} " +
+                            "fonte(cursor/glyph)=${x.fontOpens}/${x.cursorCreates} " +
                             trace.snapshot(x.editorPid)
+                    }
+                    fun sample(line: String): ByteArray {
+                        val x = bridge.screen
+                        val details = buildString {
+                            appendLine("X11 editorXid=${x.editorWindow} cursor fid=${x.lastFont} pid=${x.lastFontPid} glyph=${x.lastGlyph}")
+                            if (x.errors.get() > 0) appendLine("X11 erro=${x.errorCode} op=${x.lastError} pid=${x.errorPid} xid/valor=${x.errorResource} seq=${x.errorSequence}")
+                            append(trace.details())
+                        }
+                        return history.sample(line, details)
                     }
                     stage(DisplayStage.BRIDGE)
                     checkpoint("Sessão iniciada · sem encerramento registrado")
@@ -243,7 +254,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         while (true) {
                             kotlinx.coroutines.delay(1500)
                             try {
-                                journal.save(header, history.sample(stats()))
+                                journal.save(header, sample(stats()))
                             } catch (_: IOException) {
                                 savingFailed = true
                             }
@@ -276,7 +287,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         sampler.cancel()
                         withContext(kotlinx.coroutines.NonCancellable) { sampler.join() }
                         val line = stats()
-                        recent = history.sample(line)
+                        recent = sample(line)
                         diagnostics.frameStats = line
                         record(Event(line))
                     }

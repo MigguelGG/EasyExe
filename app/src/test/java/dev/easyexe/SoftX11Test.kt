@@ -121,6 +121,39 @@ class SoftX11Test {
             val keys = ByteArray(40)
             reader.readFully(keys)
             assertTrue(keys.drop(8).all { it == 0.toByte() })
+
+            // Motion must target the hit window even when a different window owns focus.
+            fun select(window: Int, mask: Int) {
+                writer.write(packet(16).put(2).put(0).putShort(4).putInt(window).putInt(2048).putInt(mask).array())
+            }
+            fun sync() {
+                writer.write(packet(4).put(43).put(0).putShort(1).array())
+                reader.readFully(reply)
+                assertEquals(1, reply[0].toInt())
+            }
+            select(id, 79)
+            select(overlay, 67)
+            writer.write(packet(12).put(42).put(0).putShort(3).putInt(overlay).putInt(0).array())
+            sync()
+            assertEquals(overlay, pointer.getInt(8))
+            display.input(4, 1, 23, 34)
+            event(6, 0, 0)
+            event(4, 1, 0)
+            assertEquals(id, display.inputWindow)
+            assertEquals(id, display.focus)
+            writer.write(packet(8).put(10).put(0).putShort(2).putInt(id).array())
+            sync()
+            assertEquals(0, display.liveEditor)
+            assertEquals(1, display.focus)
+            display.releaseTouch()
+            writer.write(packet(8).put(8).put(0).putShort(2).putInt(id).array())
+            sync()
+            assertEquals(id, display.liveEditor)
+            display.input(4, 1, 23, 34)
+            event(6, 0, 0)
+            event(4, 1, 0)
+            display.releaseTouch()
+            event(5, 1, 256)
         }
         worker.join(2000)
         assertFalse(display.visible())

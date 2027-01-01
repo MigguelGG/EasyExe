@@ -131,6 +131,8 @@ internal class GraphicsSession(val root: File, private val display: Int, private
         return mapOf(
             "DISPLAY" to ":$display", "XAUTHORITY" to authority.path,
             "FONTCONFIG_FILE" to config.path,
+            // Never pick up desktop cursor themes on the host that are absent on Android.
+            "XCURSOR_PATH" to Files.createDirectory(temp.resolve("icons").toPath()).toString(),
             "BOX64_LD_LIBRARY_PATH" to "${wine.root}:$root",
             "BOX64_LD_PRELOAD" to root.resolve("compat.so").path,
         )

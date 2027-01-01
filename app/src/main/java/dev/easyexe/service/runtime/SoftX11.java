@@ -20,7 +20,9 @@ public final class SoftX11 {
     public final AtomicInteger touches = new AtomicInteger(), chords = new AtomicInteger(),
         queued = new AtomicInteger(), written = new AtomicInteger(), requests = new AtomicInteger(),
         missing = new AtomicInteger(), closeRequests = new AtomicInteger();
-    public volatile int lastError, editorPid, lastOp, revision;
+    public volatile int fontOpens, cursorCreates, lastFont, lastGlyph = -1, lastFontPid;
+    public volatile int errorCode, errorPid, errorResource, errorSequence;
+    public volatile int inputWindow, editorWindow, liveEditor, lastError, editorPid, lastOp, revision;
     public volatile boolean editorMapped, editorPixels;
     private static final byte[] EDITOR_CLASS =
         "notepad2.exe".getBytes(StandardCharsets.US_ASCII);
@@ -33,8 +35,9 @@ public final class SoftX11 {
     }
 
     // Latch evidence even if Wine destroys the surface before Compose polls.
-    private void observe(Surface s) {
+    private void observe(int id, Surface s) {
         if (s.editor && s.mapped && s.parent == ROOT && s.w >= 80 && s.h >= 40) {
+            editorWindow = liveEditor = id;
             editorMapped = true;
             editorPid = s.pid;
             if (s.painted) editorPixels = true;
@@ -44,6 +47,7 @@ public final class SoftX11 {
         int x, y, w, h, parent, depth, background, pid;
         boolean mapped, editor, painted;
         int[] pixels;
+        CursorFont.Cursor cursor;
         final Map<Integer, Prop> props = new HashMap<>();
         final Map<Client, Integer> listeners = new HashMap<>();
         Surface(int w, int h, int depth, int parent) {
@@ -63,6 +67,8 @@ public final class SoftX11 {
         }
     }
     private final Map<Integer, Surface> surfaces = new LinkedHashMap<>();
+    private final Set<Integer> fonts = new HashSet<>(), cursorFontGCs = new HashSet<>();
+    private final Map<Integer, CursorFont.Cursor> glyphCursors = new HashMap<>();
     private final Set<Integer> colormaps = new HashSet<>(), cursors = new HashSet<>();
     // A missing clip covers the entire drawable. An empty list disables drawing.
     private final Map<Integer, int[]> clips = new HashMap<>();
@@ -86,7 +92,8 @@ public final class SoftX11 {
          + "QUAD_WIDTH WEIGHT POINT_SIZE RESOLUTION COPYRIGHT NOTICE FONT_NAME FAMILY_NAME FULL_NAME "
          + "CAP_HEIGHT WM_CLASS WM_TRANSIENT_FOR")
             .split(" ")));
-    private int focus = ROOT, mouseX = 100, mouseY = 100, state;
+    public volatile int focus = ROOT;
+    private int mouseX = 100, mouseY = 100, state;
     private int grabbed = ROOT;
     private final byte[] down = new byte[32];
     private long propertyBytes;
@@ -133,6 +140,7 @@ public final class SoftX11 {
     }
     private void releaseWindow(int id) {
         if (focus == id) focus = ROOT;
+        if (liveEditor == id) liveEditor = 0;
         if (grabbed == id) {
             grabbed = ROOT;
             state &= ~256;
@@ -222,7 +230,7 @@ public final class SoftX11 {
         return false;
     }
 
-    public void chord(int key, int... modifiers) throws IOException {
+    public synchronized void chord(int key, int... modifiers) throws IOException {
         int count = 0;
         try {
             for (int m : modifiers) {
@@ -236,26 +244,42 @@ public final class SoftX11 {
         }
     }
 
+    private int pointerTarget(int mask) {
+        int target = ROOT;
+        for (Map.Entry<Integer, Surface> entry : surfaces.entrySet()) {
+            Surface s = entry.getValue();
+            if (accepts(s, mask) && s.w > 1 && s.h > 1 &&
+                mouseX >= s.x && mouseX < s.x + s.w && mouseY >= s.y && mouseY < s.y + s.h)
+                target = entry.getKey();
+        }
+        return target;
+    }
+
+    public synchronized void releaseTouch() throws IOException {
+        if (grabbed != ROOT) input(5, 1, mouseX, mouseY);
+    }
+
     public synchronized void input(int type, int code, int x, int y) throws IOException {
-        int id = keyboardTarget();
+        int id;
         if (type >= 4) {
             mouseX = Math.max(0, Math.min(W - 1, x));
             mouseY = Math.max(0, Math.min(H - 1, y));
             if (type == 4) {
-                grabbed = ROOT;
-                for (Map.Entry<Integer, Surface> entry : surfaces.entrySet()) {
-                    Surface s = entry.getValue();
-                    if (accepts(s, 4) && s.w > 1 && s.h > 1 &&
-                        mouseX >= s.x && mouseX < s.x + s.w && mouseY >= s.y && mouseY < s.y + s.h)
-                        grabbed = entry.getKey();
-                }
+                grabbed = pointerTarget(4);
+                inputWindow = grabbed == ROOT ? 0 : grabbed;
                 if (grabbed == ROOT) { missing.incrementAndGet(); return; }
+                // Resolve once. Wine must not see motion on the previously focused window,
+                // or lose the selected XID between motion and press on another thread.
+                input(6, 0, mouseX, mouseY);
                 clicks.incrementAndGet();
             }
+            id = grabbed == ROOT ? pointerTarget(64) : grabbed;
             if (type == 5 && grabbed == ROOT) return;
-            if (grabbed != ROOT) id = grabbed;
             if (type == 5) grabbed = ROOT;
-        } else if (code < 8 || code > 255) return;
+        } else {
+            if (code < 8 || code > 255) return;
+            id = keyboardTarget();
+        }
         int bit = type >= 4 ? 256 : code == 37 ? 4 : code == 50 ? 1 :
             code == 64 ? 8 : code == 133 ? 64 : 0;
         int previous = state;
@@ -286,7 +310,8 @@ public final class SoftX11 {
                            .putShort((short) (mouseY - win.y))
                            .putShort((short) previous)
                            .put((byte) 1);
-        notifyWindow(id, type == 6 ? 0x2040 : 1 << (type - 2), b);
+        int motionMask = (previous & 256) != 0 ? 0x2140 : 0x40;
+        notifyWindow(id, type == 6 ? motionMask : 1 << (type - 2), b);
     }
     private static final String LOW = "1234567890-=  qwertyuiop[]  asdfghjkl;'\u0060 \\zxcvbnm,./";
     private static final String HIGH = "!@#$%^&*()_+  QWERTYUIOP{}  ASDFGHJKL:\"~ |ZXCVBNM<>?";
@@ -356,6 +381,9 @@ public final class SoftX11 {
                 for (int i : new ArrayList<>(surfaces.keySet()))
                     if (c.owns(i))
                         remove(i);
+                fonts.removeIf(c::owns);
+                cursorFontGCs.removeIf(c::owns);
+                glyphCursors.keySet().removeIf(c::owns);
                 colors.keySet().removeIf(c::owns);
                 clips.keySet().removeIf(c::owns);
                 colormaps.removeIf(c::owns);
@@ -460,10 +488,19 @@ public final class SoftX11 {
                 }
             }
         }
-        void error(int op, int code) throws IOException {
+        boolean freeId(int id) {
+            return owns(id) && !surfaces.containsKey(id) && !colors.containsKey(id) &&
+                !fonts.contains(id) && !cursors.contains(id) && !colormaps.contains(id);
+        }
+        void error(int op, int code) throws IOException { error(op, code, 0); }
+        void error(int op, int code, int resource) throws IOException {
+            errorCode = code;
+            errorResource = resource;
+            errorPid = pid;
+            errorSequence = seq & 65535;
             lastError = op;
             errors.incrementAndGet();
-            send(event(0, code).putInt(0).putShort((short) 0).put((byte) op));
+            send(event(0, code).putInt(resource).putShort((short) 0).put((byte) op));
         }
         int value(ByteBuffer b, int start, int mask, int bit) {
             return b.getInt(start + 4 * Integer.bitCount(mask & ((1 << bit) - 1)));
@@ -472,6 +509,8 @@ public final class SoftX11 {
             int mask = b.getInt(pos);
             if ((mask & 2) != 0)
                 s.background = value(b, pos + 4, mask, 1);
+            if ((mask & (1 << 14)) != 0)
+                s.cursor = glyphCursors.get(value(b, pos + 4, mask, 14));
             if ((mask & 2048) != 0)
                 s.listeners.put(this, value(b, pos + 4, mask, 11));
         }
@@ -482,8 +521,8 @@ public final class SoftX11 {
             switch (op) {
                 case 1:
                 case 53:
-                    if (!owns(id) || s != null || surfaces.size() >= 2048) {
-                        error(op, 14);
+                    if (!freeId(id) || surfaces.size() >= 2048) {
+                        error(op, 14, id);
                         break;
                     }
                     w = u(b, op == 1 ? 16 : 12);
@@ -505,16 +544,21 @@ public final class SoftX11 {
                 case 2:
                     // Wine can select events over a different connection from the creator.
                     if (s == null && !owns(id)) {
-                        try {
-                            SoftX11.this.wait(200);
-                        } catch (InterruptedException stop) {
-                            Thread.currentThread().interrupt();
-                            throw new IOException(stop);
+                        long deadline = System.nanoTime() + 200_000_000L;
+                        while (s == null) {
+                            long left = deadline - System.nanoTime();
+                            if (left <= 0) break;
+                            try {
+                                SoftX11.this.wait(Math.max(1L, left / 1_000_000L));
+                            } catch (InterruptedException stop) {
+                                Thread.currentThread().interrupt();
+                                throw new IOException(stop);
+                            }
+                            s = surfaces.get(id);
                         }
-                        s = surfaces.get(id);
                     }
                     if (s == null) {
-                        error(op, 3); // BadWindow
+                        error(op, 3, id); // BadWindow
                         break;
                     }
                     attributes(s, b, 8);
@@ -524,6 +568,8 @@ public final class SoftX11 {
                         error(op, 3);
                         break;
                     }
+                    int allMasks = 0;
+                    for (int selected : s.listeners.values()) allMasks |= selected;
                     send(reply(12, 0)
                              .putInt(VISUAL)
                              .putShort((short) 1)
@@ -533,7 +579,7 @@ public final class SoftX11 {
                              .putInt(0)
                              .put(new byte[] {0, 1, (byte) (s.mapped ? 2 : 0), 0})
                              .putInt(CMAP)
-                             .putInt(s.listeners.getOrDefault(this, 0))
+                             .putInt(allMasks)
                              .putInt(s.listeners.getOrDefault(this, 0)));
                     break;
                 case 4:
@@ -542,9 +588,15 @@ public final class SoftX11 {
                         remove(id);
                     break;
                 case 7:
+                    if (s == null || !surfaces.containsKey(other)) {
+                        error(op, 3, s == null ? id : other);
+                        break;
+                    }
+                    if (s.parent != other) releaseWindow(id);
                     s.parent = other;
                     s.x = b.getShort(12);
                     s.y = b.getShort(14);
+                    observe(id, s);
                     break;
                 case 8:
                 case 10:
@@ -555,7 +607,7 @@ public final class SoftX11 {
                     if (s.mapped == (op == 8)) break;
                     s.mapped = op == 8;
                     if (!s.mapped) releaseWindow(id);
-                    observe(s);
+                    observe(id, s);
                     notifyWindow(id, 1 << 17, event(s.mapped ? 19 : 18, 0).putInt(id).putInt(id));
                     if (s.mapped) {
                         notifyWindow(id, 1 << 15,
@@ -585,7 +637,7 @@ public final class SoftX11 {
                     }
                     s.w = w;
                     s.h = h;
-                    observe(s);
+                    observe(id, s);
                     notifyWindow(id, 1 << 17,
                         event(22, 0)
                             .putInt(id)
@@ -655,7 +707,7 @@ public final class SoftX11 {
                         s.props.remove(other);
                     if (other == 67) { // WM_CLASS, never record the title or document name.
                         s.editor = op == 18 && editorClass(s.props.get(other).data);
-                        observe(s);
+                        observe(id, s);
                     }
                     if (old != null)
                         propertyBytes -= old.data.length;
@@ -741,7 +793,9 @@ public final class SoftX11 {
                         Math.max(0, Math.min(H - 1, oy + b.getShort(22))));
                     break;
                 case 42:
-                    focus = id;
+                    if (id != 0 && id != ROOT && (s == null || s.parent == 0)) error(op, 3, id);
+                    else if (id != 0 && id != ROOT && !s.mapped) error(op, 8);
+                    else focus = id;
                     break;
                 case 43:
                     send(reply(0, 0).putInt(focus));
@@ -749,8 +803,46 @@ public final class SoftX11 {
                 case 44:
                     send(reply(8, 0).put(down));
                     break;
+                case 45: // OpenFont is a void request. A reply would desynchronize Xlib.
+                    if (n < 12 || n != 12 + pad(u(b, 8))) { error(op, 16); break; }
+                    if (!freeId(id)) { error(op, 14, id); break; }
+                    if (CursorFont.INSTANCE == null || !CursorFont.matches(b, 12, u(b, 8))) {
+                        error(op, 15); // BadName
+                        break;
+                    }
+                    if (fonts.size() >= 256) { error(op, 11); break; }
+                    fonts.add(id);
+                    lastFont = id;
+                    lastFontPid = pid;
+                    fontOpens++;
+                    break;
+                case 46:
+                    if (n != 8) error(op, 16);
+                    else if (!fonts.remove(id)) error(op, 7, id);
+                    break;
+                case 47:
+                    if (n != 8) error(op, 16);
+                    else if (!fonts.contains(id) && !cursorFontGCs.contains(id)) error(op, 7, id);
+                    else send(CursorFont.INSTANCE.info(reply(28 + 12 * CursorFont.COUNT, 0), false));
+                    break;
                 case 49:
                 case 50:
+                    if (n < 8 || n != 8 + pad(u(b, 6))) { error(op, 16); break; }
+                    boolean found = u(b, 4) > 0 && CursorFont.INSTANCE != null &&
+                        CursorFont.matches(b, 8, u(b, 6));
+                    int len = CursorFont.NAME.length;
+                    if (op == 49) {
+                        ByteBuffer names = reply(found ? len + 1 : 0, 0).putShort((short)(found ? 1 : 0));
+                        if (found) {
+                            names.position(32);
+                            names.put((byte)len).put(CursorFont.NAME);
+                        }
+                        send(names);
+                    } else {
+                        if (found) send(CursorFont.INSTANCE.info(reply(28 + len, len), true));
+                        send(reply(28, 0)); // terminator, including for an empty match
+                    }
+                    break;
                 case 52:
                 case 98:
                 case 99:
@@ -761,10 +853,18 @@ public final class SoftX11 {
                     break;
                 case 55:
                 case 56:
+                    if (op == 55 && !freeId(id)) { error(op, 14, id); break; }
+                    if (op == 55 && colors.size() >= 4096) { error(op, 11); break; }
+                    if (op == 56 && !colors.containsKey(id)) { error(op, 13, id); break; }
                     mask = b.getInt(op == 55 ? 12 : 8);
+                    if ((mask & (1 << 14)) != 0) {
+                        int fid = value(b, op == 55 ? 16 : 12, mask, 14);
+                        if (!fonts.contains(fid)) { error(op, 7, fid); break; }
+                        cursorFontGCs.add(id);
+                    }
                     if ((mask & (1 << 19)) != 0)
                         clips.remove(id);
-                    if (owns(id) && colors.size() < 4096 && ((mask & 4) != 0 || op == 55))
+                    if ((mask & 4) != 0 || op == 55)
                         colors.put(id, (mask & 4) == 0 ? 0 : value(b, op == 55 ? 16 : 12, mask, 2));
                     break;
                 case 59: // SetClipRectangles
@@ -787,6 +887,7 @@ public final class SoftX11 {
                     clips.put(id, boxes);
                     break;
                 case 60:
+                    cursorFontGCs.remove(id);
                     colors.remove(id);
                     clips.remove(id);
                     break;
@@ -866,14 +967,15 @@ public final class SoftX11 {
                                 io.putInt(offset, image[index]);
                         }
                     if (put) {
-                        observe(s);
+                        observe(id, s);
                         images.incrementAndGet();
                     } else
                         send(io);
                     break;
                 case 78:
                     // TrueColor uses fixed RGB masks and no mutable color cells.
-                    if (!owns(id) || b.getInt(12) != VISUAL || colormaps.size() >= 256) {
+                    if (!freeId(id)) { error(op, 14, id); break; }
+                    if (b.getInt(12) != VISUAL || colormaps.size() >= 256) {
                         error(op, 8);
                         break;
                     }
@@ -898,14 +1000,28 @@ public final class SoftX11 {
                     send(rgb);
                     break;
                 case 93:
-                case 94:
-                    if (owns(id) && cursors.size() < 512)
-                        cursors.add(id);
-                    else
-                        error(op, 11);
+                case 94: // CreateGlyphCursor: keep source/mask alive independently of the FIDs.
+                    if (n != 32) { error(op, 16); break; }
+                    if (!freeId(id)) { error(op, 14, id); break; }
+                    if (cursors.size() >= 512) { error(op, 11); break; }
+                    if (op == 94) {
+                        int maskFont = b.getInt(12), glyph = u(b, 16), maskGlyph = u(b, 18);
+                        if (!fonts.contains(other)) { error(op, 7, other); break; }
+                        if (maskFont != 0 && !fonts.contains(maskFont)) { error(op, 7, maskFont); break; }
+                        if (glyph >= CursorFont.COUNT) { error(op, 2, glyph); break; }
+                        if (maskFont != 0 && maskGlyph >= CursorFont.COUNT) { error(op, 2, maskGlyph); break; }
+                        CursorFont.Glyph[] glyphs = CursorFont.INSTANCE.glyphs;
+                        glyphCursors.put(id, new CursorFont.Cursor(glyphs[glyph],
+                            maskFont == 0 ? null : glyphs[maskGlyph], b));
+                        lastGlyph = glyph;
+                        cursorCreates++;
+                    }
+                    cursors.add(id);
                     break;
                 case 95:
-                    cursors.remove(id);
+                    if (n != 8) error(op, 16);
+                    else if (!cursors.remove(id)) error(op, 6, id);
+                    else glyphCursors.remove(id);
                     break;
                 case 96:
                     break; // Android supplies the pointer.

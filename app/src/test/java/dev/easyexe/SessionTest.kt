@@ -102,4 +102,32 @@ class SessionTest {
             assertTrue(aborted.await(2, TimeUnit.SECONDS))
         }
     }
+
+    @Test fun preservesLastFaultContextAcrossRestartWithoutPathsOrStackWords() {
+        val session = EditorTrace()
+        val server = WineTrace(serverSession = session)
+        val client = WineTrace(clientSession = session)
+        server.consume("0074: init_first_thread( unix_pid=14, unix_tid=14, debug_level=0 )")
+        repeat(2) {
+            client.consume("[BOX64] 14|SIGSEGV @0x1234 (/private/test) (x64pc=0x27f546361/secret) (code=1/prot=0)")
+            client.consume("RSP-0x20:0x12345678")
+            client.consume("RAX:0x3456 RCX:0x0")
+            client.consume("[BOX64] Signal 11: si_addr=0x0, TRAPNO=14, ERR=4, RIP=0x27f546361")
+            client.consume("EmulatedBT: box64(/private/secret/wine-kernelbase+36361) [0x27f546361]")
+            client.consume("Context has been changed in Sigactionhanlder, doing siglongjmp to resume emu")
+        }
+        client.consume("X Error of failed request: BadRequest")
+        client.consume("  Major opcode of failed request:  45 (X_OpenFont)")
+        client.consume("  Serial number of failed request:  990")
+        server.consume("0074: *killed* exit_code=1")
+        val ring = SessionHistory()
+        repeat(40) { ring.sample("req=$it") }
+        EditorJournal(folder.root).save("relatório".toByteArray(), ring.sample(session.snapshot(14), session.details()))
+        val saved = String(EditorJournal(folder.root).read()!!)
+        for (value in listOf("pid=14", "tid=14", "x64pc=0x27f546361", "si_addr=0x0", "RCX=0x0",
+            "mesmoPC=2", "retomadaObservada=true", "x64:wine-kernelbase+36361", "op=45 seq=990", "exitThread=1"))
+            assertTrue(saved, value in saved)
+        assertFalse("private" in saved || "secret" in saved || "12345678" in saved)
+        assertFalse("exitSolicitado" in saved)
+    }
 }
