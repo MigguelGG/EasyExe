@@ -1,6 +1,6 @@
-# EasyExe 0.3.4
+# EasyExe 0.3.5
 
-O EasyExe organiza programas Windows no Android em modo paisagem. A versão de teste oferece **console x64 experimental** e mantém a simulação separada. O alvo gráfico oficial é o [Notepad2 portátil x64](https://www.flos-freeware.ch/notepad2.html). A edição e o salvamento foram validados no Linux nativo e em ARM64 emulado com Box64, Bionic, Xvfb e registro preparado no Linux. Na 0.3.3 houve relato de janela visível no Redmi Note 8 Pro, seguida de travamento. A 0.3.4 aguarda validação física. A Alpha pública continua pendente.
+O EasyExe organiza programas Windows no Android em modo paisagem. A versão de teste oferece **console x64 experimental** e mantém a simulação separada. O alvo gráfico oficial é o [Notepad2 portátil x64](https://www.flos-freeware.ch/notepad2.html). A edição e o salvamento foram validados no Linux nativo e em ARM64 emulado com Box64, Bionic, Xvfb e registro preparado no Linux. Na 0.3.3 houve relato de janela visível no Redmi Note 8 Pro, seguida de travamento. Na 0.3.4 o teclado apareceu, mas o editor congelou e fechou no Redmi. A 0.3.5 aguarda validação física. A Alpha pública continua pendente.
 
 ## O que funciona
 
@@ -12,16 +12,16 @@ O EasyExe organiza programas Windows no Android em modo paisagem. A versão de t
 | Diagnósticos | ELF ARM64, Box64 x86-64 estático com interpretador ou Dynarec e ELF dinâmico com biblioteca compartilhada. |
 | Wine Lab | Wine 10.0 e prefixo mínimo de console. O console interno passou no Redmi na 0.2.9. O wineboot completo segue pendente no Android. |
 | CONSOLE X64 | Executa EXEs de console após confirmação do usuário. Teste de pai e filho aprovado em ARM64 emulado. Validação física desta versão pendente. |
-| NOTEPAD2 X64 | Em CONFIG, o APK integrado prepara automaticamente Box64, Wine, o editor e o servidor 2D interno. [Roteiro de teste e limitações](docs/redmi-034.md). Teclado integrado experimental. |
+| NOTEPAD2 X64 | Em CONFIG, o APK integrado prepara automaticamente Box64, Wine, o editor e o servidor 2D interno. [Roteiro de teste e limitações](docs/redmi-035.md). Teclado integrado experimental. |
 | Atualizações | Consulta manual de Releases estáveis do GitHub. Sem atualização em segundo plano. |
 
 Veja [o guia da janela X11 e os resultados da 0.3.1](docs/x11.md), [os testes da versão 0.3.0](docs/notepad2.md), [o histórico do Wine](docs/wine.md), [arquitetura do runtime](docs/runtime.md) e [teste Unix](docs/unix.md).
 
-## Teste do Notepad2 no APK integrado 0.3.4
+## Teste do Notepad2 no APK integrado 0.3.5
 
 Em [Actions → EasyExe integrado](https://github.com/MigguelGG/EasyExe/actions/workflows/integrado.yml), baixe o artefato **EasyExe-Integrado** de uma execução aprovada. Extraia e instale apenas **EasyExe-Integrado.apk** em Android 10 ou superior com sistema ARM64. Reserve cerca de 400 MiB antes de instalar. Abra **CONFIG → NOTEPAD2 X64 → ABRIR**. Não precisa de conta, chave, rede, Termux, Python, ZIP externo ou APK complementar. O primeiro uso extrai os gráficos sob demanda e cadastra o editor em **INSTALADOS**. O botão **EXECUTAR** comum continua simulado. Para reabrir o texto, use de novo a ação de CONFIG.
 
-O teste é limitado a dez minutos. Use **TECLAS** para o teclado integrado e **Fn** para as teclas especiais. Salve com **CTRL+S** e use **FECHAR**. Reserve **ENCERRAR** para travamentos. O último diagnóstico gráfico fica salvo localmente. Se o app fechar, exporte o relatório em CONFIG antes de iniciar outro teste. Excluir o item apaga o documento. Se não aparecer a janela, verifique **LOGS**, encerre e exporte o diagnóstico. O APK integrado de teste usa o pacote dev.easyexe.lab. O fluxo padrão abaixo continua gerando a edição modular.
+O teste é limitado a dez minutos. Use **TECLAS** para o teclado integrado e **Fn** para as teclas especiais. Salve com **CTRL+S** e use **FECHAR**. Reserve **ENCERRAR** para travamentos. As duas últimas sessões ficam salvas localmente com até 20 amostras cada. Se o app fechar, exporte o relatório em CONFIG antes de iniciar outro teste. Excluir o item apaga o documento. Se não aparecer a janela, verifique **LOGS**, encerre e exporte o diagnóstico. O APK integrado de teste usa o pacote dev.easyexe.lab. O fluxo padrão abaixo continua gerando a edição modular.
 
 ## Requisitos e instalação da edição modular
 

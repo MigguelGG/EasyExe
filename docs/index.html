@@ -22,6 +22,19 @@
       <p>Histórico técnico do EasyExe, em ordem decrescente. As versões abaixo são versões do código-fonte registradas no Gradle, não necessariamente releases públicas.</p>
       <p>Referência: <a href="https://github.com/MigguelGG/EasyExe/commits/main/">histórico da main</a>. As evidências em laboratório e em aparelho físico são registradas separadamente.</p>
 
+      <article id="v0-3-5" aria-labelledby="v0-3-5-title">
+        <h2 id="v0-3-5-title">0.3.5</h2>
+        <p class="meta"><time datetime="2027-01-01">2027-01-01</time> / <a href="https://github.com/MigguelGG/EasyExe/commit/73c90729a3fb6d3fe7c5cdcd1fd45f6210c6b411">73c9072</a> / Estabilidade do Notepad2</p>
+        <h3>Adicionado</h3>
+        <p>Diagnóstico circular com até 20 amostras por sessão. A exportação lê a sessão atual e a anterior e mostra o percurso da entrada até a fila do Wine quando há correspondência de PID. Veja o <a href="https://github.com/MigguelGG/EasyExe/blob/main/docs/redmi-035.md">roteiro do Redmi</a>.</p>
+        <h3>Corrigido</h3>
+        <p>O teclado cinza e o toque compartilham uma fila independente da vista Android. A seleção do destino respeita o foco e as assinaturas X11. Uma conexão que falha ao receber um evento não interrompe a conexão solicitante. A tela evita recopiar quadros sem mudanças.</p>
+        <h3>Experimental</h3>
+        <p>A saída do Explorer, o encerramento da thread inicial do editor e os sinais observados pelo Box64 são registrados separadamente. O teclado e a sessão gráfica ainda exigem confirmação física.</p>
+        <h3>Pendente</h3>
+        <p>Na 0.3.4, o usuário relatou congelamento e fechamento do editor no Redmi com Android 10. O relatório não continha a sessão. A causa no aparelho e o ciclo completo de edição, salvamento e reabertura na 0.3.5 seguem em validação.</p>
+      </article>
+
       <article id="v0-3-4" aria-labelledby="v0-3-4-title">
         <h2 id="v0-3-4-title">0.3.4</h2>
         <p class="meta"><time datetime="2027-01-01">2027-01-01</time> / <a href="https://github.com/MigguelGG/EasyExe/commit/e08d7d755a499947bb05df43ec4cfb789391fb18">e08d7d7</a> / Sessão gráfica e teclado</p>
