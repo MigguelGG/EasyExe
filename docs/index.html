@@ -22,6 +22,19 @@
       <p>Histórico técnico do EasyExe, em ordem decrescente. As versões abaixo são versões do código-fonte registradas no Gradle, não necessariamente releases públicas.</p>
       <p>Referência: <a href="https://github.com/MigguelGG/EasyExe/commits/main/">histórico da main</a>. As evidências em laboratório e em aparelho físico são registradas separadamente.</p>
 
+      <article id="v0-3-6" aria-labelledby="v0-3-6-title">
+        <h2 id="v0-3-6-title">0.3.6</h2>
+        <p class="meta"><time datetime="2027-01-01">2027-01-01</time> / <a href="https://github.com/MigguelGG/EasyExe/commit/a5ffbfe129e43dc60c873549a2bd14ae84e05636">a5ffbfe</a> / OpenFont e fechamento do Notepad2</p>
+        <h3>Adicionado</h3>
+        <p>O relatório preserva dados do pedido X11, janela, foco e contexto numérico do último sinal por canal quando fornecido pelo Box64. O <a href="https://github.com/MigguelGG/EasyExe/blob/main/docs/redmi-036.md">relatório técnico</a> inclui as diferenças entre a bancada e o Redmi, limites da captura e instruções de teste.</p>
+        <h3>Corrigido</h3>
+        <p>Sem tema externo, a Xlib encerrava o editor após BadRequest em OpenFont. O servidor agora abre a <a href="https://github.com/MigguelGG/EasyExe/blob/main/licenses/X11-cursor.txt">fonte cursor do X.Org</a>, consulta métricas e mantém os glifos após liberar o identificador da fonte. Movimento inicial e pressionamento usam a mesma janela.</p>
+        <h3>Experimental</h3>
+        <p>Com a mesma 0.3.5 em ARM64 emulado e sem temas, a troca isolada do servidor permitiu gravar 11 bytes e fechar normalmente. Os 24 sinais tratados em cada ensaio ocorreram tanto com falha quanto com sucesso.</p>
+        <h3>Pendente</h3>
+        <p>Validar no Redmi a abertura sem erro 45, o destino do toque, o teclado, a edição e a reabertura. O código de saída da thread foi diferente no laboratório. O relatório físico anterior não continha o endereço da exceção.</p>
+      </article>
+
       <article id="v0-3-5" aria-labelledby="v0-3-5-title">
         <h2 id="v0-3-5-title">0.3.5</h2>
         <p class="meta"><time datetime="2027-01-01">2027-01-01</time> / <a href="https://github.com/MigguelGG/EasyExe/commit/73c90729a3fb6d3fe7c5cdcd1fd45f6210c6b411">73c9072</a> / Estabilidade do Notepad2</p>
