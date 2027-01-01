@@ -32,7 +32,7 @@ class SoftX11Test {
         val replies = PipedInputStream()
         val reader = java.io.DataInputStream(replies)
         val output = PipedOutputStream(replies)
-        val worker = thread(isDaemon = true) { display.serve(input, output) }
+        val worker = thread(isDaemon = true) { display.serve(input, output, 987) }
         writer.use {
             writer.write(auth())
             val setup = packet(136)
@@ -74,10 +74,20 @@ class SoftX11Test {
 
             // Subscribe only to key and button events. A round trip synchronizes the reader.
             writer.write(packet(16).put(2).put(0).putShort(4).putInt(id).putInt(2048).putInt(15).array())
+            writer.write(packet(12).put(42).put(0).putShort(3).putInt(id).putInt(0).array())
+            // A later overlay has no input listener. It must not intercept taps or keys.
+            val overlay = id + 2
+            writer.write(packet(32).put(1).put(24).putShort(8).putInt(overlay).putInt(1)
+                .putInt(0).putShort(200).putShort(100).putShort(0).putShort(1)
+                .putInt(2).putInt(0).array())
+            writer.write(packet(8).put(8).put(0).putShort(2).putInt(overlay).array())
             writer.write(packet(4).put(43).put(0).putShort(1).array())
             reader.readFully(reply)
+            assertEquals(987, display.editorPid)
+            assertEquals(id, pointer.getInt(8))
             fun event(type: Int, code: Int, modifiers: Int) {
                 reader.readFully(reply)
+                assertEquals(id, pointer.getInt(12))
                 assertEquals(type, reply[0].toInt())
                 assertEquals(code, reply[1].toInt() and 255)
                 assertEquals(modifiers, pointer.getShort(28).toInt())
@@ -105,6 +115,8 @@ class SoftX11Test {
             event(2, 107, 64)
             event(3, 107, 64)
             event(3, 133, 64)
+            assertEquals(16, display.queued.get())
+            assertEquals(0, display.missing.get())
             writer.write(packet(4).put(44).put(0).putShort(1).array())
             val keys = ByteArray(40)
             reader.readFully(keys)

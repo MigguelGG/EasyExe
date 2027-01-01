@@ -111,7 +111,8 @@ internal class GraphicsPack(catalog: InputStream) {
     }
 }
 
-internal class GraphicsSession(val root: File, private val display: Int, private val cookie: ByteArray) {
+internal class GraphicsSession(val root: File, private val display: Int, private val cookie: ByteArray,
+    val trace: EditorTrace = EditorTrace()) {
     fun environment(wine: WineVersion, temp: File): Map<String, String> {
         val authority = temp.resolve("Xauthority")
         require(cookie.size == 16 && display in 1..59535)

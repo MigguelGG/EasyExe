@@ -16,9 +16,14 @@ internal class StderrCapture(private val trace: WineTrace?) {
             retain(bytes, count)
             return
         }
-        for (i in 0 until count) {
-            line.write(bytes[i].toInt())
-            val end = bytes[i] == 10.toByte()
+        var offset = 0
+        while (offset < count) {
+            val limit = minOf(count, offset + 4096 - line.size())
+            var next = offset
+            while (next < limit && bytes[next++] != 10.toByte()) { /* scan one chunk */ }
+            val end = bytes[next - 1] == 10.toByte()
+            line.write(bytes, offset, next - offset)
+            offset = next
             if (end || line.size() == 4096) {
                 if (oversized || !end || trace.consume(line.toString("UTF-8").dropLast(1))) {
                     retain(line.toByteArray(), line.size())

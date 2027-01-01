@@ -32,7 +32,8 @@ internal class AndroidX11 : Closeable {
             try {
                 while (!closed) {
                     val client = server.accept()
-                    if (closed || peers.size >= 24 || runCatching { client.peerCredentials.uid }.getOrNull() != Process.myUid()) {
+                    val peer = runCatching { client.peerCredentials }.getOrNull()
+                    if (closed || peers.size >= 24 || peer == null || peer.uid != Process.myUid()) {
                         client.close()
                         continue
                     }
@@ -51,10 +52,10 @@ internal class AndroidX11 : Closeable {
                                     Os.setsockoptTimeval(client.fileDescriptor, OsConstants.SOL_SOCKET,
                                         OsConstants.SO_SNDTIMEO, StructTimeval.fromMillis(3000))
                                 }
-                                X11Output(client.outputStream) {
+                                X11Output(client.outputStream, screen.written) {
                                     screen.transportErrors.incrementAndGet()
                                     disconnect(client)
-                                }.use { screen.serve(client.inputStream, it) }
+                                }.use { screen.serve(client.inputStream, it, peer.pid) }
                             }
                         } catch (_: android.system.ErrnoException) {
                             screen.transportErrors.incrementAndGet()

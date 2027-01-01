@@ -85,7 +85,7 @@ internal class WinePrefix(
             val launchEnv = if (graphics == null) env else env + graphics.environment(test, temp)
             // Both jobs are direct children. Never start a daemon or inherit a system Wine session.
             val failed = AtomicBoolean()
-            val serverTrace = WineTrace()
+            val serverTrace = WineTrace(serverSession = graphics?.trace)
             val foreground = async {
                 runner.run(module.wineServerCommand(test, versionOnly = false), temp, launchEnv,
                     trace = serverTrace,
@@ -98,7 +98,10 @@ internal class WinePrefix(
                         }
                         Unit
                     },
-                    timeoutMillis = if (graphics == null) 60_000 else 630_000).also { failed.set(it.timedOut || it.exitCode != 0) }
+                    timeoutMillis = if (graphics == null) 60_000 else 630_000).also {
+                    graphics?.trace?.exited(true, it)
+                    failed.set(it.timedOut || it.exitCode != 0)
+                }
             }
             // bind() makes the path visible before listen(). Wine 10 prints its -d1
             // startup message only after open_master_socket() has returned.
@@ -124,8 +127,9 @@ internal class WinePrefix(
                 temp, launchEnv + mapOf(
                     "WINELOADERNOEXEC" to "1", "WINEDEBUG" to if (graphics == null) "+module,+loaddll" else "+loaddll",
                 ),
-                trace = WineTrace(existingRegistry), timeoutMillis = if (graphics == null) 35_000 else 600_000, serverFailed = failed::get,
+                trace = WineTrace(existingRegistry, clientSession = graphics?.trace), timeoutMillis = if (graphics == null) 35_000 else 600_000, serverFailed = failed::get,
             )
+            if (client != null) graphics?.trace?.exited(false, client)
             // Explorer can delegate to the existing shell and exit while Notepad2 still
             // owns the display. The foreground server (-p0) tracks the last Wine client.
             // Keep the prefix, X11, DLLs and sockets alive until then, within its deadline.

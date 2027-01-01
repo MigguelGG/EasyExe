@@ -1,5 +1,6 @@
 package dev.easyexe
 
+import androidx.activity.compose.setContent
 import android.app.Activity
 import android.content.ContentProvider
 import android.content.ContentValues
@@ -39,6 +40,25 @@ class MainActivityTest {
         } catch (error: ComposeTimeoutException) {
             println(compose.onRoot().printToString())
             throw error
+        }
+    }
+
+    @Test fun greyKeyboardSendsOneShotModifiersAndShortcuts() {
+        val received = mutableListOf<List<Int>>()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    dev.easyexe.ui.WindowsKeyboard { key, mods -> received.add(mods.toList() + key) }
+                }
+            }
+            tap("Shift")
+            tap("A")
+            tap("a")
+            tap("Fn")
+            tap("Ctrl+S")
+            tap("Alt+F4")
+            compose.waitForIdle()
+            assertEquals(listOf(listOf(50, 38), listOf(38), listOf(37, 39), listOf(64, 70)), received)
         }
     }
 

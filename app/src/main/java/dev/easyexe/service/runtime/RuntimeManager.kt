@@ -145,7 +145,8 @@ internal class RuntimeManager(
         withContext(Dispatchers.IO) { pack.registerEditor(storage.graphicsDirectory(), repository, library) }
     }
 
-    suspend fun runEditor(program: WindowsProgram, pack: GraphicsPack, display: Int, cookie: ByteArray) =
+    suspend fun runEditor(program: WindowsProgram, pack: GraphicsPack, display: Int, cookie: ByteArray,
+        trace: EditorTrace = EditorTrace()) =
         wineTest(server = true, prefix = true, graphics = true) { module, wine ->
             check(module.supportsWineGuestRx) { "Atualize o Box64 para 0.4.4-6." }
             val root = storage.graphicsDirectory()
@@ -154,7 +155,7 @@ internal class RuntimeManager(
                 runner.run(listOf(module.command().first(), mounted.server, "-k"), temp,
                     mounted.environment + ("WINEPREFIX" to prefix.absolutePath), timeoutMillis = 5_000)
             }) { prefix, temp ->
-                WinePrefix(prefix, false, temp, program, GraphicsSession(root, display, cookie))
+                WinePrefix(prefix, false, temp, program, GraphicsSession(root, display, cookie, trace))
                     .attempt(mounted, module, runner)
             }
         }

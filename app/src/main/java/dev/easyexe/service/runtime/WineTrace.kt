@@ -1,7 +1,8 @@
 package dev.easyexe.service.runtime
 
 /** Parse before the head/tail cut. Only fixed labels, offsets and addresses may leave the device. */
-internal class WineTrace(private val existingRegistry: Boolean? = null) {
+internal class WineTrace(private val existingRegistry: Boolean? = null, private val serverSession: EditorTrace? = null,
+    private val clientSession: EditorTrace? = null) {
     private val loaded = linkedSetOf<String>()
     private val failed = linkedSetOf<String>()
     private var ntdllBase: Long? = null
@@ -90,6 +91,11 @@ internal class WineTrace(private val existingRegistry: Boolean? = null) {
 
     // Do not retain Wine protocol arguments (paths, registry data, etc.).
     fun consume(line: String): Boolean {
+        if (serverSession != null && line.length > 6 && line[4] == ':' && line[5] == ' ') {
+            serverSession.protocol(line)
+            return false
+        }
+        (serverSession ?: clientSession)?.observe(line)
         if (line == "EasyExe: X11 shmget unavailable") {
             if (shmUnavailable) return false
             shmUnavailable = true
@@ -118,7 +124,10 @@ internal class WineTrace(private val existingRegistry: Boolean? = null) {
             childSignal = true
             return false
         }
-        if (line.startsWith("wineserver: starting")) started = true
+        if (line.startsWith("wineserver: starting")) {
+            serverSession?.started(line)
+            started = true
+        }
         if (line.length > 6 && line[4] == ':') {
             val match = protocol.find(line)
             if (match != null) {

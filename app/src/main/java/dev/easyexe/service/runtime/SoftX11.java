@@ -17,7 +17,10 @@ public final class SoftX11 {
                                errors = new AtomicInteger();
     public final AtomicInteger transportErrors = new AtomicInteger(), clicks = new AtomicInteger(),
         keyPresses = new AtomicInteger();
-    public volatile int lastError;
+    public final AtomicInteger touches = new AtomicInteger(), chords = new AtomicInteger(),
+        queued = new AtomicInteger(), written = new AtomicInteger(), requests = new AtomicInteger(),
+        missing = new AtomicInteger(), closeRequests = new AtomicInteger();
+    public volatile int lastError, editorPid, lastOp, revision;
     public volatile boolean editorMapped, editorPixels;
     private static final byte[] EDITOR_CLASS =
         "notepad2.exe".getBytes(StandardCharsets.US_ASCII);
@@ -33,11 +36,12 @@ public final class SoftX11 {
     private void observe(Surface s) {
         if (s.editor && s.mapped && s.parent == ROOT && s.w >= 80 && s.h >= 40) {
             editorMapped = true;
+            editorPid = s.pid;
             if (s.painted) editorPixels = true;
         }
     }
     private static final class Surface {
-        int x, y, w, h, parent, depth, background;
+        int x, y, w, h, parent, depth, background, pid;
         boolean mapped, editor, painted;
         int[] pixels;
         final Map<Integer, Prop> props = new HashMap<>();
@@ -122,17 +126,55 @@ public final class SoftX11 {
     }
     private void remove(int id) {
         Surface s = surfaces.remove(id);
+        if (s != null && s.mapped) revision++;
         if (s != null)
             for (Prop p : s.props.values()) propertyBytes -= p.data.length;
-        if (focus == id)
-            focus = ROOT;
+        releaseWindow(id);
+    }
+    private void releaseWindow(int id) {
+        if (focus == id) focus = ROOT;
+        if (grabbed == id) {
+            grabbed = ROOT;
+            state &= ~256;
+        }
+    }
+    private boolean accepts(Surface s, int mask) {
+        if (s == null || !s.mapped || s.parent != ROOT) return false;
+        for (int selected : s.listeners.values())
+            if ((selected & mask) != 0) return true;
+        return false;
+    }
+    // Auxiliary windows and pointer warps must not steal the keyboard focus.
+    private int keyboardTarget() {
+        if (accepts(surfaces.get(focus), 1)) return focus;
+        int target = ROOT;
+        for (Map.Entry<Integer, Surface> entry : surfaces.entrySet()) {
+            Surface s = entry.getValue();
+            if (accepts(s, 1) && s.w >= 80 && s.h >= 40) target = entry.getKey();
+        }
+        return target;
     }
     private void notifyWindow(int id, int mask, ByteBuffer b) throws IOException {
         Surface s = surfaces.get(id);
-        if (s != null)
-            for (Map.Entry<Client, Integer> e : s.listeners.entrySet())
-                if ((e.getValue() & mask) != 0)
+        boolean input = b.get(0) >= 2 && b.get(0) <= 5;
+        boolean sent = false;
+        if (s != null) {
+            var listeners = s.listeners.entrySet().iterator();
+            while (listeners.hasNext()) {
+                Map.Entry<Client, Integer> e = listeners.next();
+                if ((e.getValue() & mask) == 0) continue;
+                try {
                     e.getKey().send(b);
+                    sent = true;
+                    if (input) queued.incrementAndGet();
+                } catch (IOException closed) {
+                    // A stale recipient must not tear down the requesting connection.
+                    if (!(e.getKey().out instanceof X11Output)) transportErrors.incrementAndGet();
+                    listeners.remove();
+                }
+            }
+        }
+        if (input && !sent) missing.incrementAndGet();
     }
     public synchronized boolean visible() {
         return active() != ROOT;
@@ -167,7 +209,8 @@ public final class SoftX11 {
     public synchronized boolean closeEditor() throws IOException {
         int protocols = atoms.indexOf("WM_PROTOCOLS"), delete = atoms.indexOf("WM_DELETE_WINDOW");
         if (protocols < 0 || delete < 0) return false;
-        int id = active();
+        int id = keyboardTarget();
+        if (id == ROOT) id = active();
         Surface win = surfaces.get(id);
         if (win == null || !win.editor) return false;
         for (Client client : win.listeners.keySet()) {
@@ -194,7 +237,7 @@ public final class SoftX11 {
     }
 
     public synchronized void input(int type, int code, int x, int y) throws IOException {
-        int id = active();
+        int id = keyboardTarget();
         if (type >= 4) {
             mouseX = Math.max(0, Math.min(W - 1, x));
             mouseY = Math.max(0, Math.min(H - 1, y));
@@ -202,13 +245,14 @@ public final class SoftX11 {
                 grabbed = ROOT;
                 for (Map.Entry<Integer, Surface> entry : surfaces.entrySet()) {
                     Surface s = entry.getValue();
-                    if (s.mapped && s.parent == ROOT && s.w > 1 && s.h > 1 &&
+                    if (accepts(s, 4) && s.w > 1 && s.h > 1 &&
                         mouseX >= s.x && mouseX < s.x + s.w && mouseY >= s.y && mouseY < s.y + s.h)
                         grabbed = entry.getKey();
                 }
-                if (grabbed == ROOT) return;
+                if (grabbed == ROOT) { missing.incrementAndGet(); return; }
                 clicks.incrementAndGet();
             }
+            if (type == 5 && grabbed == ROOT) return;
             if (grabbed != ROOT) id = grabbed;
             if (type == 5) grabbed = ROOT;
         } else if (code < 8 || code > 255) return;
@@ -222,9 +266,12 @@ public final class SoftX11 {
             keyPresses.incrementAndGet();
         }
         if (type == 3) down[code >> 3] &= ~(1 << (code & 7));
-        if (id == ROOT || !surfaces.containsKey(id)) return;
+        if (id == ROOT || !surfaces.containsKey(id)) {
+            if (type != 6) missing.incrementAndGet();
+            return;
+        }
         Surface win = surfaces.get(id);
-        if (focus != id) {
+        if (focus != id && (type == 4 || type == 2)) {
             focus = id;
             notifyWindow(id, 1 << 21, event(9, 3).putInt(id));
         }
@@ -297,7 +344,10 @@ public final class SoftX11 {
         }
     }
     public void serve(InputStream in, OutputStream out) throws IOException {
-        Client c = new Client(out);
+        serve(in, out, 0);
+    }
+    public void serve(InputStream in, OutputStream out, int pid) throws IOException {
+        Client c = new Client(out, pid);
         try {
             c.run(new DataInputStream(in));
         } finally {
@@ -318,7 +368,9 @@ public final class SoftX11 {
         final int base = next.getAndIncrement() << 20;
         int seq;
         final OutputStream out;
-        Client(OutputStream out) {
+        final int pid;
+        Client(OutputStream out, int pid) {
+            this.pid = pid;
             this.out = out;
         }
         boolean owns(int id) {
@@ -396,8 +448,12 @@ public final class SoftX11 {
                 in.readFully(req.array(), 4, len - 4);
                 synchronized (SoftX11.this) {
                     seq++;
+                    lastOp = op;
+                    requests.incrementAndGet();
                     try {
                         request(op, detail, req);
+                        if (op == 7 || op == 8 || op == 10 || op == 12 || op == 61 ||
+                            op == 62 || op == 70 || op == 72) revision++;
                     } catch (RuntimeException ex) {
                         error(op, 16);
                     }
@@ -438,6 +494,7 @@ public final class SoftX11 {
                     }
                     s = new Surface(w, h, d == 0 ? 24 : d, op == 1 ? other : 0);
                     if (op == 1) {
+                        s.pid = pid;
                         s.x = b.getShort(12);
                         s.y = b.getShort(14);
                         attributes(s, b, 28);
@@ -497,12 +554,13 @@ public final class SoftX11 {
                     }
                     if (s.mapped == (op == 8)) break;
                     s.mapped = op == 8;
+                    if (!s.mapped) releaseWindow(id);
                     observe(s);
                     notifyWindow(id, 1 << 17, event(s.mapped ? 19 : 18, 0).putInt(id).putInt(id));
                     if (s.mapped) {
                         notifyWindow(id, 1 << 15,
                             event(12, 0).putInt(id).putInt(0).putShort((short) s.w).putShort((short) s.h));
-                        if (s.w >= 80 && s.h >= 40) {
+                        if (s.w >= 80 && s.h >= 40 && accepts(s, 1)) {
                             focus = id;
                             notifyWindow(id, 1 << 21, event(9, 3).putInt(id));
                         }

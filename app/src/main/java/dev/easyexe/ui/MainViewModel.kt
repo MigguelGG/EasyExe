@@ -14,6 +14,8 @@ import dev.easyexe.data.TargetRepository
 import dev.easyexe.service.MockRunner
 import dev.easyexe.service.Releases
 import dev.easyexe.service.runtime.Diagnostics
+import dev.easyexe.service.runtime.EditorTrace
+import dev.easyexe.service.runtime.SessionHistory
 import dev.easyexe.service.runtime.Diagnostics.DisplayStage
 import dev.easyexe.service.runtime.Hardware
 import dev.easyexe.service.runtime.Measurement
@@ -75,15 +77,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val diagnostics = Diagnostics()
     private val journal = dev.easyexe.service.runtime.EditorJournal(app.noBackupFilesDir)
     private var recovered: ByteArray? = null
-    private var savingFailed = false
+    @Volatile private var savingFailed = false
 
-    private suspend fun checkpoint(status: String) {
+    private suspend fun checkpoint(status: String, history: ByteArray = byteArrayOf(), rotate: Boolean = false) {
         val available = current.runtime ?: return
         diagnostics.session = "$status · ${System.currentTimeMillis()} ms UTC"
         val data = diagnostics.export(available)
         withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
             try {
-                journal.save(data)
+                journal.save(data, history, rotate)
             } catch (_: IOException) {
                 savingFailed = true
             }
@@ -184,13 +186,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         current = current.copy(tab = Tab.LOGS, probeRunning = true)
         var outcome = "Falha na sessão gráfica"
         var started = false
+        val history = SessionHistory()
+        var recent = byteArrayOf()
+        val trace = EditorTrace()
         savingFailed = false
         try {
             logDevice()
             record(Event(diagnostics.display(DisplayStage.PREPARE, 0, 0)))
             recovered = null
             started = true
-            checkpoint("Preparação iniciada")
+            checkpoint("Preparação iniciada", rotate = true)
             if (BuildConfig.OFFLINE_RUNTIME && current.runtime?.graphicsInstalled != true) {
                 record(Event("[Notepad2] Preparando módulo gráfico integrado."))
                 withContext(Dispatchers.IO) {
@@ -226,13 +231,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         return "X11 · sockets=${bridge.connections} · aceitas=${bridge.accepted} · " +
                             "Notepad2 mapeado=${x.editorMapped} · pixels=${x.editorPixels} · imagens=${x.images} · " +
                             "erros=${x.errors} · opcode=${x.lastError} · transporte=${x.transportErrors} · " +
-                            "toques=${x.clicks} · teclas=${x.keyPresses}"
+                            "Android(toque/combo/fechar)=${x.touches}/${x.chords}/${x.closeRequests} " +
+                            "X11(clique/tecla)=${x.clicks}/${x.keyPresses} fila=${x.queued} " +
+                            "escritos=${x.written} semDestino=${x.missing} req=${x.requests} op=${x.lastOp} " +
+                            trace.snapshot(x.editorPid)
                     }
                     stage(DisplayStage.BRIDGE)
-                    checkpoint("Aguardando janela")
+                    checkpoint("Sessão iniciada · sem encerramento registrado")
+                    val header = diagnostics.export(snapshot)
+                    val sampler = launch(Dispatchers.IO) {
+                        while (true) {
+                            kotlinx.coroutines.delay(1500)
+                            try {
+                                journal.save(header, history.sample(stats()))
+                            } catch (_: IOException) {
+                                savingFailed = true
+                            }
+                        }
+                    }
                     val observer = launch {
                         var last = DisplayStage.BRIDGE
-                        var ticks = 0
                         while (true) {
                             kotlinx.coroutines.delay(2500)
                             val state = when {
@@ -248,19 +266,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                 }
                             }
                             if (state != last) stage(state)
-                            if (state != last || ++ticks >= 4) {
-                                diagnostics.frameStats = stats()
-                                checkpoint("Sessão em andamento · sem encerramento registrado")
-                                ticks = 0
-                            }
                             last = state
                         }
                     }
                     try {
-                        runtime.runEditor(program, graphics, bridge.display, bridge.cookie) to bridge.accepted
+                        runtime.runEditor(program, graphics, bridge.display, bridge.cookie, trace) to bridge.accepted
                     } finally {
                         observer.cancel()
+                        sampler.cancel()
+                        withContext(kotlinx.coroutines.NonCancellable) { sampler.join() }
                         val line = stats()
+                        recent = history.sample(line)
                         diagnostics.frameStats = line
                         record(Event(line))
                     }
@@ -268,7 +284,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             result.events.forEach(::record)
             diagnostics.recordEditor(result, count)
-            outcome = "Sessão concluída"
+            outcome = if (result.passed) "Sessão com edição confirmada" else "Sessão encerrada · edição não confirmada"
             result.process.wineTrace?.let { record(Event("[Notepad2] ${it.graphics()}")) }
             record(Event("[X11] Conexões aceitas pelo servidor: $count · confirme a janela no aparelho.", error = count == 0))
         } catch (cancelled: CancellationException) {
@@ -276,7 +292,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             record(Event("[Notepad2] Cancelado. Alterações não salvas podem ter sido perdidas."))
             throw cancelled
         } finally {
-            if (started) checkpoint(outcome)
+            if (started) checkpoint(outcome, recent)
             if (savingFailed) record(Event("[X11] Falha ao gravar diagnóstico local.", error = true))
             probeJob = null
             current = current.copy(probeRunning = false, screen = null)
@@ -365,7 +381,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun exportReport(uri: Uri) = perform {
         refreshRuntime()
-        val bytes = diagnostics.bundle(current.runtime, recovered)
+        val saved = withContext(Dispatchers.IO) { runCatching { journal.read() }.getOrNull() }
+        val bytes = diagnostics.bundle(current.runtime, saved ?: recovered)
         withContext(Dispatchers.IO) {
             val resolver = getApplication<Application>().contentResolver
             val stream = resolver.openOutputStream(uri, "wt") ?: throw IOException("Falha ao salvar relatório.")
@@ -497,14 +514,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refreshRuntime()
     }
 
-    fun clearLogs() {
-        if (current.probeRunning) return
+    fun clearLogs() = perform {
+        withContext(Dispatchers.IO) { journal.clear() }
         recovered = null
-        viewModelScope.launch(Dispatchers.IO) {
-            try { journal.clear() } catch (_: IOException) {
-                withContext(Dispatchers.Main) { report("Falha ao limpar diagnóstico anterior.", true) }
-            }
-        }
         diagnostics.clear()
         updateMeasurements()
         current = current.copy(events = emptyList(), canExport = false, diagnostic = null)
