@@ -22,6 +22,19 @@
       <p>Histórico técnico do EasyExe, em ordem decrescente. As versões abaixo são versões do código-fonte registradas no Gradle, não necessariamente releases públicas.</p>
       <p>Referência: <a href="https://github.com/MigguelGG/EasyExe/commits/main/">histórico da main</a>. As evidências em laboratório e em aparelho físico são registradas separadamente.</p>
 
+      <article id="v0-3-4" aria-labelledby="v0-3-4-title">
+        <h2 id="v0-3-4-title">0.3.4</h2>
+        <p class="meta"><time datetime="2027-01-01">2027-01-01</time> / <a href="https://github.com/MigguelGG/EasyExe/commit/e08d7d755a499947bb05df43ec4cfb789391fb18">e08d7d7</a> / Sessão gráfica e teclado</p>
+        <h3>Adicionado</h3>
+        <p>Fechamento normal pelo Wine, teclado cinza com camada Fn e recuperação do último diagnóstico gráfico após reiniciar. Veja o <a href="https://github.com/MigguelGG/EasyExe/blob/main/docs/redmi-034.md">roteiro de validação</a>.</p>
+        <h3>Corrigido</h3>
+        <p>A saída normal do Explorer não encerra mais um editor delegado após 15 segundos. O X11 separa a escrita no socket do processamento do toque e da pintura. O armazenamento verifica o bloqueio do servidor antes da limpeza.</p>
+        <h3>Experimental</h3>
+        <p>O usuário relatou a primeira janela no Redmi com a 0.3.3, seguida de travamento. Na bancada da 0.3.4, o Notepad2 x64 em ARM64 emulado recebeu entrada, salvou 11 bytes e abriu uma segunda janela com o mesmo prefixo. Ambas aceitaram o fechamento normal.</p>
+        <h3>Pendente</h3>
+        <p>Confirmar interação, reabertura, cancelamento e recuperação do relatório no Android físico. O relatório anterior não registrou o instante da falha.</p>
+      </article>
+
       <article id="v0-3-3" aria-labelledby="v0-3-3-title">
         <h2 id="v0-3-3-title">0.3.3</h2>
         <p class="meta"><time datetime="2027-01-01">2027-01-01</time> / <a href="https://github.com/MigguelGG/EasyExe/commit/8e9b9f3b979639cdfa25906d1f5547322353d2a7">8e9b9f3</a> / Notepad2 e diagnóstico nativo</p>
