@@ -28,11 +28,11 @@
         <h3>Adicionado</h3>
         <p>O diagnóstico registra SIGSYS quando observado, distingue o processo e inclui a chamada quando o kernel fornece esses dados. O X11 identifica a classe do editor e a chegada de pixels. O Actions ganha uma compilação integrada de teste.</p>
         <h3>Corrigido</h3>
-        <p>O prefixo gráfico recebe o wine.inf correspondente. O Box64 informa ao Wine que a memória compartilhada SysV privada não está disponível na sessão gráfica, permitindo o caminho XPutImage. O teste exige alteração do arquivo mesmo quando os processos retornam zero.</p>
+        <p>O prefixo gráfico recebe o wine.inf correspondente. O Box64 informa ao Wine que a memória compartilhada SysV privada não está disponível na sessão gráfica, permitindo o caminho XPutImage. O teste exige alteração do arquivo mesmo quando os processos retornam zero. A <a href="https://github.com/MigguelGG/EasyExe/commit/a0d83b7b7458e5328834b4ed708d01cb2f4b62e2">inicialização ordenada do Wine</a> prepara o driver antes de abrir o editor.</p>
         <h3>Experimental</h3>
-        <p>A janela do Notepad2 recebeu texto e salvou 11 bytes no servidor interno em JVM com ARM64 emulado, Bionic e registro preparado. Nesse ensaio de investigação, o rastreamento mostrou shmget no processo do editor. A saída 159 observada no Redmi na versão anterior deixou essa hipótese em aberto.</p>
+        <p>A janela do Notepad2 recebeu texto e salvou 11 bytes no servidor interno em JVM com ARM64 emulado, Bionic e registro preparado. O rastreamento identificou shmget no processo do editor antes da alteração. Na compilação a0d83b7 o adaptador sinalizou indisponibilidade da chamada e o servidor registrou pixels na janela. Consulte a <a href="notepad2-033-lab.png">captura do laboratório</a>. A causa da saída 159 no Redmi permanece sem confirmação física.</p>
         <h3>Pendente</h3>
-        <p>Validar no Redmi a janela, toque, teclado, gravação e reabertura. O wineboot completo sem registro inicial permanece pendente. Consulte o <a href="https://github.com/MigguelGG/EasyExe/blob/8e9b9f3b979639cdfa25906d1f5547322353d2a7/docs/redmi-033.md">relatório e roteiro</a> e o <a href="https://github.com/MigguelGG/EasyExe/blob/8e9b9f3b979639cdfa25906d1f5547322353d2a7/box64/easyexe-dispatch.patch">adaptador nativo</a>.</p>
+        <p>A primeira abertura salvou o texto no laboratório. Na segunda, o arquivo continuava no prefixo, mas o servidor não encerrou em 15 s e o teste falhou. Validar no Redmi a janela, toque, teclado, gravação e reabertura. O wineboot completo sem registro inicial permanece pendente. Consulte o <a href="https://github.com/MigguelGG/EasyExe/blob/main/docs/redmi-033.md">relatório e roteiro</a> e o <a href="https://github.com/MigguelGG/EasyExe/blob/8e9b9f3b979639cdfa25906d1f5547322353d2a7/box64/easyexe-dispatch.patch">adaptador nativo</a>.</p>
       </article>
 
       <article id="v0-3-2" aria-labelledby="v0-3-2-title">
