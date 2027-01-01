@@ -2,6 +2,7 @@ package dev.easyexe.service.runtime
 
 import android.net.LocalServerSocket
 import android.net.LocalSocket
+import android.os.Build
 import android.os.Process
 import android.system.Os
 import android.system.OsConstants
@@ -46,8 +47,10 @@ internal class AndroidX11 : Closeable {
                             if (!closed) {
                                 // LocalSocket.flush waits for the peer to consume queued bytes.
                                 // Xlib can be waiting for another event on a second socket.
-                                Os.setsockoptTimeval(client.fileDescriptor, OsConstants.SOL_SOCKET,
-                                    OsConstants.SO_SNDTIMEO, StructTimeval.fromMillis(3000))
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                    Os.setsockoptTimeval(client.fileDescriptor, OsConstants.SOL_SOCKET,
+                                        OsConstants.SO_SNDTIMEO, StructTimeval.fromMillis(3000))
+                                }
                                 X11Output(client.outputStream) {
                                     screen.transportErrors.incrementAndGet()
                                     disconnect(client)
