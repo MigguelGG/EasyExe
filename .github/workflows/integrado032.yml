@@ -1,0 +1,29 @@
+name: EasyExe Teste integrado 0.3.2
+on:
+  push:
+    branches: [teste/integrado-032]
+permissions:
+  contents: read
+jobs:
+  verificar:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Validar APK local e fontes
+        run: |
+          sha256sum -c SHA256SUMS
+          unzip -tq EasyExe-Teste.apk
+          unzip -tq EasyExe-0.3.2-Wine-source.zip
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$tools" verify --min-sdk-version 29 --max-sdk-version 29 EasyExe-Teste.apk
+          unzip -p EasyExe-Teste.apk assets/graphics.zip | sha256sum | grep '^11a18378f3233af5528e493d8833493d32cfe9cda22aaf16ca43fc8d5988c278 '
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Wine-Fontes
+          path: EasyExe-0.3.2-Wine-source.zip
+          compression-level: 0
+      - uses: actions/upload-artifact@v6
+        with:
+          name: EasyExe
+          path: EasyExe-Teste.apk
+          compression-level: 0
