@@ -15,8 +15,8 @@ android {
         applicationId = "dev.easyexe"
         minSdk = 26
         targetSdk = 35
-        versionCode = 13
-        versionName = "0.3.2"
+        versionCode = 14
+        versionName = "0.3.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     testOptions { unitTests.isIncludeAndroidResources = true }
@@ -67,6 +67,7 @@ abstract class CompileProbe : DefaultTask() {
 val offlineRuntime = providers.gradleProperty("offlineRuntime").orNull
 android.defaultConfig.buildConfigField("boolean", "OFFLINE_RUNTIME", (offlineRuntime != null).toString())
 if (offlineRuntime != null) {
+    android.buildTypes.getByName("debug").applicationIdSuffix = ".lab"
     val runtime = file(offlineRuntime)
     require(runtime.resolve("assets/graphics.zip").isFile)
     android.sourceSets.getByName("main").apply {
@@ -131,8 +132,9 @@ dependencies {
 providers.gradleProperty("box64Sysroot").orNull?.let { sysroot ->
     require(providers.gradleProperty("probeQemu").isPresent) { "Informe -PprobeQemu também." }
     tasks.withType<Test>().matching { it.name == "testDebugUnitTest" }.configureEach {
-        dependsOn(":box64:assembleDebug")
-        val apk = rootProject.file("box64/build/outputs/apk/debug/box64-debug.apk")
+        dependsOn(if (offlineRuntime == null) ":box64:assembleDebug" else ":app:assembleDebug")
+        val apk = if (offlineRuntime == null) rootProject.file("box64/build/outputs/apk/debug/box64-debug.apk")
+            else layout.buildDirectory.file("outputs/apk/debug/app-debug.apk").get().asFile
         inputs.file(apk)
         inputs.dir(sysroot)
         systemProperty("box64.apk", apk.absolutePath)
@@ -142,8 +144,9 @@ providers.gradleProperty("box64Sysroot").orNull?.let { sysroot ->
 
 if (providers.gradleProperty("wineLab").orNull == "true" && providers.gradleProperty("box64Sysroot").isPresent) {
     tasks.withType<Test>().matching { it.name == "testDebugUnitTest" }.configureEach {
-        dependsOn(":wine:assembleDebug")
-        val apk = rootProject.file("wine/build/outputs/apk/debug/wine-debug.apk")
+        dependsOn(if (offlineRuntime == null) ":wine:assembleDebug" else ":app:assembleDebug")
+        val apk = if (offlineRuntime == null) rootProject.file("wine/build/outputs/apk/debug/wine-debug.apk")
+            else layout.buildDirectory.file("outputs/apk/debug/app-debug.apk").get().asFile
         inputs.file(apk)
         systemProperty("wine.apk", apk.absolutePath)
     }

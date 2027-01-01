@@ -22,6 +22,19 @@
       <p>Histórico técnico do EasyExe, em ordem decrescente. As versões abaixo são versões do código-fonte registradas no Gradle, não necessariamente releases públicas.</p>
       <p>Referência: <a href="https://github.com/MigguelGG/EasyExe/commits/main/">histórico da main</a>. As evidências em laboratório e em aparelho físico são registradas separadamente.</p>
 
+      <article id="v0-3-3" aria-labelledby="v0-3-3-title">
+        <h2 id="v0-3-3-title">0.3.3</h2>
+        <p class="meta"><time datetime="2027-01-01">2027-01-01</time> / <a href="https://github.com/MigguelGG/EasyExe/commit/8e9b9f3b979639cdfa25906d1f5547322353d2a7">8e9b9f3</a> / Notepad2 e diagnóstico nativo</p>
+        <h3>Adicionado</h3>
+        <p>O diagnóstico registra SIGSYS quando observado, distingue o processo e inclui a chamada quando o kernel fornece esses dados. O X11 identifica a classe do editor e a chegada de pixels. O Actions ganha uma compilação integrada de teste.</p>
+        <h3>Corrigido</h3>
+        <p>O prefixo gráfico recebe o wine.inf correspondente. O Box64 informa ao Wine que a memória compartilhada SysV privada não está disponível na sessão gráfica, permitindo o caminho XPutImage. O teste exige alteração do arquivo mesmo quando os processos retornam zero.</p>
+        <h3>Experimental</h3>
+        <p>A janela do Notepad2 recebeu texto e salvou 11 bytes no servidor interno em JVM com ARM64 emulado, Bionic e registro preparado. Nesse ensaio de investigação, o rastreamento mostrou shmget no processo do editor. A saída 159 observada no Redmi na versão anterior deixou essa hipótese em aberto.</p>
+        <h3>Pendente</h3>
+        <p>Validar no Redmi a janela, toque, teclado, gravação e reabertura. O wineboot completo sem registro inicial permanece pendente. Consulte o <a href="https://github.com/MigguelGG/EasyExe/blob/8e9b9f3b979639cdfa25906d1f5547322353d2a7/docs/redmi-033.md">relatório e roteiro</a> e o <a href="https://github.com/MigguelGG/EasyExe/blob/8e9b9f3b979639cdfa25906d1f5547322353d2a7/box64/easyexe-dispatch.patch">adaptador nativo</a>.</p>
+      </article>
+
       <article id="v0-3-2" aria-labelledby="v0-3-2-title">
         <h2 id="v0-3-2-title">0.3.2</h2>
         <p class="meta"><time datetime="2027-01-01">2027-01-01</time> / <a href="https://github.com/MigguelGG/EasyExe/commit/8f7c4231f98fb39f89005b2f37e43f8354652c95">8f7c423</a> / Ensaio do Notepad2 no Android</p>

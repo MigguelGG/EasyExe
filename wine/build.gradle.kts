@@ -8,8 +8,8 @@ android {
         applicationId = "dev.easyexe.wine"
         minSdk = 29
         targetSdk = 35
-        versionCode = 3
-        versionName = "10.0-3"
+        versionCode = 4
+        versionName = "10.0-4"
     }
     sourceSets.getByName("main") {
         res.srcDir("../box64/src/main/res")
