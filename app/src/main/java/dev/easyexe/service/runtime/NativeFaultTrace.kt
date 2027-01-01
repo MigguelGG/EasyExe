@@ -7,11 +7,25 @@ internal class NativeFaultTrace {
     private var signal = ""
     private val values = linkedMapOf<String, String>()
     private val frames = linkedSetOf<String>()
+    private val pendingHost = linkedSetOf<String>()
+    private val pendingGuest = linkedSetOf<String>()
     private var resumed = false
     private var occurrences = 0
     private var lastPc: String? = null
 
     fun observe(line: String) {
+        // Box64 0.4.4 signals.c emits the backtrace BEFORE the TID|signal header.
+        // Keep only the immediately preceding block, with room for both architectures.
+        if ("EmulatedBT: " in line || "NativeBT: " in line) {
+            val guest = "EmulatedBT: " in line
+            val pending = if (guest) pendingGuest else pendingHost
+            if (pending.size < 3) {
+                val frame = line.substringAfter("BT: ")
+                val location = module.find(frame)?.value ?: address.findAll(frame).lastOrNull()?.value ?: return
+                pending.add((if (guest) "x64:" else "host:") + location)
+            }
+            return
+        }
         if ("|SIG" in line) {
             val header = marker.find(line) ?: return
             tid = header.groupValues[1].toIntOrNull() ?: return
@@ -19,6 +33,10 @@ internal class NativeFaultTrace {
             remaining = 40
             values.clear()
             frames.clear()
+            frames.addAll(pendingHost)
+            frames.addAll(pendingGuest)
+            pendingHost.clear()
+            pendingGuest.clear()
             resumed = false
             values["pcHost"] = header.groupValues[3]
             capture(fields, line)
@@ -27,6 +45,8 @@ internal class NativeFaultTrace {
             lastPc = pc
             return
         }
+        pendingHost.clear()
+        pendingGuest.clear()
         if (remaining <= 0) return
         remaining--
         when {
@@ -34,13 +54,6 @@ internal class NativeFaultTrace {
             "Context has been changed" in line && "resume emu" in line -> {
                 resumed = true
                 remaining = 0
-            }
-            "EmulatedBT: " in line || "NativeBT: " in line -> {
-                if (frames.size >= 6) return
-                val kind = if ("EmulatedBT: " in line) "x64" else "host"
-                val frame = line.substringAfter("BT: ")
-                val location = module.find(frame)?.value ?: address.findAll(frame).lastOrNull()?.value ?: return
-                frames.add("$kind:$location")
             }
             line.trimStart().startsWith('R') && ":0x" in line -> capture(registers, line)
         }

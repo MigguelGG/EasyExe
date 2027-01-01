@@ -109,11 +109,11 @@ class SessionTest {
         val client = WineTrace(clientSession = session)
         server.consume("0074: init_first_thread( unix_pid=14, unix_tid=14, debug_level=0 )")
         repeat(2) {
+            client.consume("EmulatedBT: box64(/private/secret/wine-kernelbase+36361) [0x27f546361]")
             client.consume("[BOX64] 14|SIGSEGV @0x1234 (/private/test) (x64pc=0x27f546361/secret) (code=1/prot=0)")
             client.consume("RSP-0x20:0x12345678")
             client.consume("RAX:0x3456 RCX:0x0")
             client.consume("[BOX64] Signal 11: si_addr=0x0, TRAPNO=14, ERR=4, RIP=0x27f546361")
-            client.consume("EmulatedBT: box64(/private/secret/wine-kernelbase+36361) [0x27f546361]")
             client.consume("Context has been changed in Sigactionhanlder, doing siglongjmp to resume emu")
         }
         client.consume("X Error of failed request: BadRequest")
