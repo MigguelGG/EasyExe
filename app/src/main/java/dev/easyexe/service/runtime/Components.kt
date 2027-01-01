@@ -36,6 +36,7 @@ data class RuntimeReport(
     val labPrefix: Boolean = false,
     val wineSignals: Boolean = false,
     val wineGuestRx: Boolean = false,
+    val graphicsInstalled: Boolean = false,
 ) {
     val box64 get() = components.getValue(Component.BOX64)
     val probe get() = components.getValue(Component.PROBE)

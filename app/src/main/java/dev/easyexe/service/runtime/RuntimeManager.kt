@@ -31,6 +31,7 @@ internal data class ProbeResult(
     val prefixRegistry: Boolean? = null,
     val socketObserved: Boolean? = null,
     val clientStarted: Boolean? = null,
+    val documentChanged: Boolean? = null,
 )
 
 internal class RuntimeManager(
@@ -83,7 +84,7 @@ internal class RuntimeManager(
             RuntimeReport(device, catalog.inspect() + (Component.BOX64 to box64),
                 storage.freeBytes(), storage.hasRemovableFiles(), prepared, interpreted != null, unixAvailable,
                 wine, wineSupported, serverSupported && wine.verified && box64.verified, storage.hasLabPrefix(),
-                wineSignals = wineSignals, wineGuestRx = wineGuestRx)
+                wineSignals = wineSignals, wineGuestRx = wineGuestRx, graphicsInstalled = storage.hasGraphics())
         }
     }
 
@@ -134,6 +135,26 @@ internal class RuntimeManager(
             WinePrefix(prefix, false, temp, program).attempt(test, module, runner)
         }
     }
+
+    suspend fun installGraphics(pack: GraphicsPack, open: () -> InputStream) = mutex.withLock {
+        withContext(Dispatchers.IO) { pack.install(storage.graphicsDirectory(), storage, open) }
+    }
+
+    suspend fun registerEditor(pack: GraphicsPack, repository: dev.easyexe.data.TargetRepository,
+        library: dev.easyexe.data.Library) = mutex.withLock {
+        withContext(Dispatchers.IO) { pack.registerEditor(storage.graphicsDirectory(), repository, library) }
+    }
+
+    suspend fun runEditor(program: WindowsProgram, pack: GraphicsPack, display: Int, cookie: ByteArray) =
+        wineTest(server = true, prefix = true) { module, wine ->
+            check(module.supportsWineGuestRx) { "Atualize o Box64 para 0.4.4-6." }
+            val root = storage.graphicsDirectory()
+            val mounted = pack.mount(root, wine)
+            storage.withEditorHome(program) { prefix, temp ->
+                WinePrefix(prefix, false, temp, program, GraphicsSession(root, display, cookie))
+                    .attempt(mounted, module, runner)
+            }
+        }
 
     suspend fun removeLabPrefix() = mutex.withLock {
         withContext(Dispatchers.IO) { storage.removeLabPrefix() }

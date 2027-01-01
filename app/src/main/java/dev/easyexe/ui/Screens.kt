@@ -221,24 +221,40 @@ private fun RuntimePanel(state: UiState, model: MainViewModel) {
         HorizontalDivider(color = Line)
         Box64Panel(state, model)
         HorizontalDivider(color = Line)
-        var key by remember { mutableStateOf("") }
-        Text("Termux:X11 · teste de janela sem Wine", fontSize = 12.sp)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = key,
-                onValueChange = { if (it.trim().matches(Regex("[a-fA-F0-9]{0,32}"))) key = it.trim() },
-                modifier = Modifier.weight(1f),
-                singleLine = true,
-                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Password,
-                ),
-                label = { Text("Chave temporária do x11-server.py", fontSize = 11.sp) },
-            )
-            Action("TESTAR X11", enabled = !state.busy && key.length == 32) {
-                model.testDisplay(key)
-                key = ""
+        val pickPack = rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+        ) { uri -> uri?.let(model::installGraphics) }
+        var confirmEditor by remember { mutableStateOf(false) }
+        Text("Notepad2 x64 · servidor 2D interno experimental", fontSize = 12.sp)
+        if (!runtime.graphicsInstalled && !BuildConfig.OFFLINE_RUNTIME) {
+            Action("IMPORTAR ZIP GRÁFICO", enabled = !state.busy) {
+                pickPack.launch(arrayOf("*/*"))
             }
+        } else {
+            val blocked = when {
+                !runtime.device.supportsArm64 -> "Requer Android ARM64 de 64 bits."
+                !runtime.box64.verified -> runtime.box64.issue ?: "Instale o módulo Box64."
+                !runtime.wineGuestRx -> "Atualize o Box64 para 0.4.4-6."
+                !runtime.wineServerAvailable -> runtime.wineLab.issue ?: "Instale o Wine Lab 10.0-3."
+                else -> null
+            }
+            Text(blocked ?: "O EasyExe prepara o editor, o Box64, o Wine e a tela automaticamente.",
+                color = Muted, fontSize = 12.sp)
+            Action("NOTEPAD2 X64", enabled = !state.busy && blocked == null) { confirmEditor = true }
+            if (confirmEditor && blocked == null) AlertDialog(
+                onDismissRequest = { confirmEditor = false },
+                title = { Text("Abrir Notepad2 pelo Wine?") },
+                text = { Text("O módulo opcional usa cerca de 113 MiB. A janela é experimental. " +
+                    "O programa tem acesso aos dados do app e à rede. Salve editor.txt e feche antes de 10 min. " +
+                    "Excluir o item apaga o documento.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmEditor = false
+                        model.runEditor()
+                    }) { Text("ABRIR") }
+                },
+                dismissButton = { TextButton(onClick = { confirmEditor = false }) { Text("CANCELAR") } },
+            )
         }
         state.diagnostic?.let { Text(it, fontSize = 12.sp) }
         HorizontalDivider(color = Line)
@@ -253,7 +269,7 @@ private fun RuntimePanel(state: UiState, model: MainViewModel) {
     if (confirmCleanup) AlertDialog(
         onDismissRequest = { confirmCleanup = false },
         title = { Text("Limpar dados do runtime?") },
-        text = { Text("Remove a preparação e o cache. Os APKs opcionais, seus executáveis, prefixos e Workspace serão preservados.") },
+        text = { Text("Remove o módulo gráfico, a preparação e o cache. Os executáveis, prefixos e Workspace serão preservados.") },
         confirmButton = {
             TextButton(onClick = {
                 confirmCleanup = false
@@ -300,7 +316,7 @@ private fun Box64Panel(state: UiState, model: MainViewModel) {
                 Action("TESTAR DYNAREC", enabled = ready) { model.runBox64(true) }
                 Action("TESTAR UNIX", enabled = ready && runtime.unixAvailable, onClick = model::runUnix)
             }
-            Action("GERENCIAR MÓDULO", enabled = !state.busy) { manage(Box64Package.ID) }
+            if (!BuildConfig.OFFLINE_RUNTIME) Action("GERENCIAR MÓDULO", enabled = !state.busy) { manage(Box64Package.ID) }
         }
         Text("Teste x86-64 primeiro. Saídas esperadas de 37 no teste estático e 38 no Unix dinâmico.",
             color = Muted, fontSize = 12.sp)
@@ -331,7 +347,7 @@ private fun Box64Panel(state: UiState, model: MainViewModel) {
                     Action("PREFIXO DYNAREC", enabled = ready && runtime.wineGuestRx && state.dynarecPassed,
                         onClick = model::runPrefixDynarec)
                 }
-                Action("GERENCIAR WINE", enabled = !state.busy) { manage(WinePackage.ID) }
+                if (!BuildConfig.OFFLINE_RUNTIME) Action("GERENCIAR WINE", enabled = !state.busy) { manage(WinePackage.ID) }
             }
         }
     }

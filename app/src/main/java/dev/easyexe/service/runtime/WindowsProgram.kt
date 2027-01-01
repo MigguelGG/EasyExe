@@ -43,7 +43,8 @@ internal enum class WindowsSubsystem {
 
 internal class WindowsProgram private constructor(val directory: File, val executable: File) {
     companion object {
-        fun fromImport(files: File, target: Target): WindowsProgram {
+        const val NOTEPAD_SHA = "c6086336a827a9852ee5cf6f46ffb7b1fccf82f194132a0c8a217d1240654f9f"
+        fun fromImport(files: File, target: Target, notepad: Boolean = false): WindowsProgram {
             require(UUID.fromString(target.id).toString() == target.id)
             val root = files.resolve("prefixes")
             val dir = root.resolve(target.id)
@@ -51,8 +52,13 @@ internal class WindowsProgram private constructor(val directory: File, val execu
             require(Files.isDirectory(root.toPath(), NOFOLLOW_LINKS) &&
                 Files.isDirectory(dir.toPath(), NOFOLLOW_LINKS) &&
                 target.path == exe.path && target.prefix == dir.path) { "Importação EXE inválida." }
-            check(WindowsSubsystem.inspect(exe) == WindowsSubsystem.CONSOLE) {
-                "PE gráfico x64 · a janela direta do Notepad2 requer um backend gráfico ainda indisponível no Android."
+            if (notepad) {
+                check(WindowsSubsystem.inspect(exe) == WindowsSubsystem.WINDOW &&
+                    exe.inputStream().use { it.digest() } == NOTEPAD_SHA) {
+                    "Selecione o Notepad2 portátil 4.2.25 x64 original."
+                }
+            } else check(WindowsSubsystem.inspect(exe) == WindowsSubsystem.CONSOLE) {
+                "PE gráfico x64 · use NOTEPAD2 X64 em CONFIG para o teste gráfico."
             }
             return WindowsProgram(dir, exe)
         }

@@ -32,6 +32,8 @@ internal fun androidRuntime(context: Context): RuntimeManager {
 @Suppress("DEPRECATION")
 private fun Context.companionInfo(id: String, name: String): android.content.pm.ApplicationInfo {
     check(Build.VERSION.SDK_INT >= 29) { "Requer Android 10 ou superior." }
+    check(File("/system/bin/linker64").canExecute()) { "Carregador Android ARM64 indisponível." }
+    if (dev.easyexe.BuildConfig.OFFLINE_RUNTIME) return applicationInfo
     val manager = packageManager
     val info = try {
         manager.getApplicationInfo(id, 0)
@@ -43,7 +45,6 @@ private fun Context.companionInfo(id: String, name: String): android.content.pm.
         android.content.pm.PackageManager.SIGNATURE_MATCH) {
         "Assinatura incompatível. Use APKs da mesma compilação."
     }
-    check(File("/system/bin/linker64").canExecute()) { "Carregador Android ARM64 indisponível." }
     return info
 }
 

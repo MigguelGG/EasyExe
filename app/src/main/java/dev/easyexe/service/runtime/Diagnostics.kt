@@ -58,6 +58,39 @@ internal data class Measurement(
 internal class Diagnostics {
     private val measurements = mutableMapOf<TestMode, Measurement>()
     private var hardware: Hardware? = null
+    private var editor: String? = null
+    var frameStats: String? = null
+    private var displayStage: String? = null
+
+    enum class DisplayStage(val label: String) {
+        PREPARE("Verificando módulos e editor"),
+        CONNECT("Conectando ao X11 local"),
+        PROBE("Janela de teste mapeada"),
+        BRIDGE("Servidor interno aberto · aguardando Wine"),
+        CLIENT("Wine conectado ao socket local"),
+        AUTH("Servidor aceitou a sessão X11 do Wine"),
+        VISIBLE("Janela X11 mapeada · confirme o editor no celular"),
+        UNAVAILABLE("Consulta da janela X11 falhou"),
+    }
+
+    fun display(stage: DisplayStage, attempts: Int, replies: Int): String {
+        if (stage == DisplayStage.PREPARE) {
+            editor = null
+            frameStats = null
+        }
+        val line = "[X11] ${stage.label} · conexões=$attempts · aceitas=$replies"
+        displayStage = line
+        return line
+    }
+
+    fun recordEditor(result: ProbeResult, connections: Int) {
+        val client = result.process
+        editor = "Notepad2 · X11 aceitas=$connections · servidor=${result.serverProcess?.exitCode}" +
+            if (result.clientStarted == true) {
+                " · exit=${client.exitCode} · timeout=${client.timedOut} · ${client.elapsedMs} ms" +
+                    " · ${client.wineTrace?.graphics()} · documento alterado=${result.documentChanged}"
+            } else " · cliente não iniciado"
+    }
 
     fun record(mode: TestMode, measurement: Measurement) {
         if (mode == TestMode.INTERPRETER) resetBox64()
@@ -73,6 +106,9 @@ internal class Diagnostics {
     }
 
     fun resetWine() {
+        editor = null
+        displayStage = null
+        frameStats = null
         measurements.remove(TestMode.WINE)
         measurements.remove(TestMode.SERVER)
         measurements.remove(TestMode.PREFIX)
@@ -80,6 +116,9 @@ internal class Diagnostics {
     }
 
     fun clear() {
+        editor = null
+        displayStage = null
+        frameStats = null
         hardware = null
         measurements.clear()
     }
@@ -112,6 +151,9 @@ internal class Diagnostics {
         return buildString {
             appendLine("EasyExe ${BuildConfig.VERSION_NAME} · Diagnóstico local")
             deviceLines(info, report).forEach { appendLine(it) }
+            displayStage?.let { appendLine(it) }
+            frameStats?.let { appendLine(it) }
+            editor?.let { appendLine(it) }
             states().forEach { (mode, status) ->
                 appendLine("${mode.label} · $status")
                 measurements[mode]?.details()?.forEach { detail ->

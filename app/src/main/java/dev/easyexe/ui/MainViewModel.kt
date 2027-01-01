@@ -14,12 +14,15 @@ import dev.easyexe.data.TargetRepository
 import dev.easyexe.service.MockRunner
 import dev.easyexe.service.Releases
 import dev.easyexe.service.runtime.Diagnostics
+import dev.easyexe.service.runtime.Diagnostics.DisplayStage
 import dev.easyexe.service.runtime.Hardware
 import dev.easyexe.service.runtime.Measurement
 import dev.easyexe.service.runtime.RuntimeReport
 import dev.easyexe.service.runtime.TestMode
 import dev.easyexe.service.runtime.WindowsProgram
-import dev.easyexe.service.runtime.X11Probe
+import dev.easyexe.service.runtime.SoftX11
+import dev.easyexe.service.runtime.AndroidX11
+import dev.easyexe.service.runtime.GraphicsPack
 import dev.easyexe.service.runtime.androidRuntime
 import dev.easyexe.util.HomeShortcuts
 import dev.easyexe.util.documentName
@@ -42,6 +45,7 @@ data class UiState(
     val tab: Tab = Tab.INSTALADOS,
     val library: Library = Library(),
     val selectedId: String? = null,
+    val screen: SoftX11? = null,
     val events: List<Event> = emptyList(),
     val busy: Boolean = false,
     val ready: Boolean = false,
@@ -134,14 +138,108 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         current = current.copy(canExport = true)
     }
 
-    fun testDisplay(key: String) = perform {
-        val result = try {
-            withContext(Dispatchers.IO) { X11Probe.run(key) }
-        } catch (_: IOException) {
-            report("[X11] Sem resposta. Confira o servidor local e a chave.", error = true)
-            return@perform
+    private val graphics by lazy { GraphicsPack(getApplication<Application>().assets.open("graphics.sha256")) }
+
+    fun installGraphics(uri: Uri) = perform {
+        val app = getApplication<Application>()
+        withContext(Dispatchers.IO) {
+            runtime.installGraphics(graphics) {
+                checkNotNull(app.contentResolver.openInputStream(uri)) { "Falha ao abrir ZIP gráfico." }
+            }
         }
-        report("[X11] $result")
+        refreshRuntime()
+        selectEditor()
+        report("ZIP verificado · Notepad2 cadastrado em INSTALADOS e selecionado.")
+    }
+
+    private suspend fun selectEditor(): String {
+        val (library, id) = runtime.registerEditor(graphics, repository, current.library)
+        current = current.copy(library = library, selectedId = id)
+        return id
+    }
+
+    fun runEditor() = perform {
+        probeJob = currentCoroutineContext().job
+        current = current.copy(tab = Tab.LOGS, probeRunning = true)
+        try {
+            logDevice()
+            record(Event(diagnostics.display(DisplayStage.PREPARE, 0, 0)))
+            if (BuildConfig.OFFLINE_RUNTIME && current.runtime?.graphicsInstalled != true) {
+                record(Event("[Notepad2] Preparando módulo gráfico integrado."))
+                withContext(Dispatchers.IO) {
+                    runtime.installGraphics(graphics) { getApplication<Application>().assets.open("graphics.zip") }
+                }
+            }
+            val id = selectEditor()
+            val item = current.library.targets.single { it.id == id }
+            val snapshot = checkNotNull(current.runtime)
+            if (!snapshot.prepared) {
+                record(Event("[Box64] Preparando módulo para o editor."))
+                runtime.prepareBox64()
+            }
+            if (!snapshot.interpreterApproved) {
+                val probe = runtime.runBox64(false)
+                diagnostics.record(TestMode.INTERPRETER, Measurement(probe))
+                updateMeasurements()
+                probe.events.forEach(::record)
+                check(probe.passed) { "Falha no interpretador Box64. Veja LOGS." }
+            }
+            val program = withContext(Dispatchers.IO) {
+                WindowsProgram.fromImport(getApplication<Application>().filesDir, item, notepad = true)
+            }
+            record(Event(diagnostics.display(DisplayStage.CONNECT, 0, 0)))
+            val (result, count) = kotlinx.coroutines.coroutineScope {
+                AndroidX11().use { bridge ->
+                    current = current.copy(screen = bridge.screen)
+                    fun stage(value: DisplayStage) {
+                        record(Event(diagnostics.display(value, bridge.connections, bridge.accepted)))
+                    }
+                    stage(DisplayStage.BRIDGE)
+                    val observer = launch {
+                        var last = DisplayStage.BRIDGE
+                        while (true) {
+                            kotlinx.coroutines.delay(2500)
+                            val state = when {
+                                bridge.connections == 0 -> DisplayStage.BRIDGE
+                                bridge.accepted == 0 -> DisplayStage.CLIENT
+                                else -> try {
+                                    if (withContext(Dispatchers.Default) { bridge.screen.visible() }) DisplayStage.VISIBLE
+                                    else DisplayStage.AUTH
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    DisplayStage.UNAVAILABLE
+                                }
+                            }
+                            if (state != last) stage(state)
+                            last = state
+                            if (state == DisplayStage.VISIBLE) break
+                        }
+                    }
+                    try {
+                        runtime.runEditor(program, graphics, bridge.display, bridge.cookie) to bridge.accepted
+                    } finally {
+                        observer.cancel()
+                        val screen = bridge.screen
+                        val line = "X11 · sockets=${bridge.connections} · aceitas=${bridge.accepted} · " +
+                            "imagens=${screen.images.get()} · erros=${screen.errors.get()} · opcode=${screen.lastError}"
+                        diagnostics.frameStats = line
+                        record(Event(line))
+                    }
+                }
+            }
+            result.events.forEach(::record)
+            diagnostics.recordEditor(result, count)
+            result.process.wineTrace?.let { record(Event("[Notepad2] ${it.graphics()}")) }
+            record(Event("[X11] Conexões aceitas pelo servidor: $count · confirme a janela no aparelho.", error = count == 0))
+        } catch (cancelled: CancellationException) {
+            record(Event("[Notepad2] Cancelado. Alterações não salvas podem ter sido perdidas."))
+            throw cancelled
+        } finally {
+            probeJob = null
+            current = current.copy(probeRunning = false, screen = null)
+            withContext(kotlinx.coroutines.NonCancellable) { refreshRuntime() }
+        }
     }
 
     fun checkRuntime() = perform {
@@ -339,7 +437,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             throw cancelled
         } finally {
             probeJob = null
-            current = current.copy(probeRunning = false)
+            current = current.copy(probeRunning = false, screen = null)
             withContext(kotlinx.coroutines.NonCancellable) { refreshRuntime() }
         }
     }

@@ -1,0 +1,73 @@
+package dev.easyexe
+
+import dev.easyexe.service.runtime.SoftX11
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.PipedInputStream
+import java.io.PipedOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.concurrent.thread
+
+class SoftX11Test {
+    private val secret = ByteArray(16) { (it + 1).toByte() }
+    private fun packet(n: Int) = ByteBuffer.allocate(n).order(ByteOrder.LITTLE_ENDIAN)
+    private fun auth() = packet(48).put(108).put(0).putShort(11).putShort(0).putShort(18)
+        .putShort(16).putShort(0).put("MIT-MAGIC-COOKIE-1".toByteArray()).putShort(0).put(secret).array()
+
+    @Test fun rejectsForeignSessionBeforeSetup() {
+        val display = SoftX11(secret)
+        val out = ByteArrayOutputStream()
+        display.serve(ByteArrayInputStream(auth().apply { this[47] = 0 }), out)
+        assertEquals(0, out.size())
+        assertEquals(0, display.accepted.get())
+    }
+
+    @Test fun mapsTrueColorAndDisplaysOnlySubmittedPixels() {
+        val display = SoftX11(secret)
+        val input = PipedInputStream()
+        val writer = PipedOutputStream(input)
+        val replies = PipedInputStream()
+        val reader = java.io.DataInputStream(replies)
+        val output = PipedOutputStream(replies)
+        val worker = thread(isDaemon = true) { display.serve(input, output) }
+        writer.use {
+            writer.write(auth())
+            val setup = packet(136)
+            reader.readFully(setup.array())
+            assertEquals(1, setup.get(0).toInt())
+            val id = setup.getInt(12) or 1
+            writer.write(packet(32).put(1).put(24).putShort(8).putInt(id).putInt(1)
+                .putShort(3).putShort(4).putShort(160).putShort(100).putShort(0).putShort(1)
+                .putInt(2).putInt(0).array())
+            writer.write(packet(8).put(8).put(0).putShort(2).putInt(id).array())
+            writer.write(packet(28).put(72).put(2).putShort(7).putInt(id).putInt(0)
+                .putShort(1).putShort(1).putInt(0).put(0).put(24).putShort(0).putInt(0x123456).array())
+            // An empty clip on an independent GC must not overwrite the submitted pixel.
+            val gc = id + 1
+            writer.write(packet(16).put(55).put(0).putShort(4).putInt(gc).putInt(id).putInt(0).array())
+            writer.write(packet(12).put(59).put(0).putShort(3).putInt(gc).putInt(0).array())
+            writer.write(packet(28).put(72).put(2).putShort(7).putInt(id).putInt(gc)
+                .putShort(1).putShort(1).putInt(0).put(0).put(24).putShort(0).putInt(0xabcdef).array())
+            // Wine requests a virtual mouse warp immediately after the editor maps.
+            writer.write(packet(24).put(41).put(0).putShort(6).putInt(1).putInt(1)
+                .putLong(0).putShort(73).putShort(44).array())
+            writer.write(packet(8).put(38).put(0).putShort(2).putInt(1).array())
+            val reply = ByteArray(32)
+            reader.readFully(reply)
+            assertEquals(1, reply[0].toInt())
+            val pointer = ByteBuffer.wrap(reply).order(ByteOrder.LITTLE_ENDIAN)
+            assertEquals(73, pointer.getShort(16).toInt())
+            assertEquals(44, pointer.getShort(18).toInt())
+            val pixels = IntArray(SoftX11.W * SoftX11.H)
+            assertTrue(display.frame(pixels))
+            assertEquals(0xff123456.toInt(), pixels[4 * SoftX11.W + 3])
+            assertEquals(2, display.images.get())
+            assertEquals(0, display.errors.get())
+        }
+        worker.join(2000)
+        assertFalse(display.visible())
+    }
+}

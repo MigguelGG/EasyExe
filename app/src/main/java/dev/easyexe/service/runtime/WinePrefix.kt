@@ -17,6 +17,7 @@ internal class WinePrefix(
     private val dynarec: Boolean,
     private val temp: File,
     private val program: WindowsProgram? = null,
+    private val graphics: GraphicsSession? = null,
 ) {
 
     // Never replace existing data or follow a redirect outside this lab prefix.
@@ -38,7 +39,7 @@ internal class WinePrefix(
         // Kotlin File.resolve treats "c:" as a rooted DOS path, even on Linux.
         link(File(directory(prefix, "dosdevices"), "c:"), File("../drive_c"))
         val system = directory(directory(drive, "windows"), "system32")
-        program?.let { link(drive.resolve("target.exe"), it.executable) }
+        program?.let { link(drive.resolve(if (graphics != null) "Notepad2.exe" else "target.exe"), it.executable) }
         for ((name, file) in test.guests) {
             if (program != null && name == "ping.exe") continue
             link((if (name == "ping.exe") drive else system).resolve(name), file)
@@ -70,6 +71,8 @@ internal class WinePrefix(
         coroutineScope {
             val existingRegistry = hasRegistry()
             prepareDrive(test)
+            graphics?.seed(prefix)
+            val before = graphics?.fingerprint(prefix)
             val external = program != null
             val mode = Box64Probe(dynarec)
             val env = test.environment + mode.environment + mapOf(
@@ -79,29 +82,44 @@ internal class WinePrefix(
                 "WINESERVER" to test.server,
                 "WINEDLLOVERRIDES" to "mscoree,mshtml=",
             )
+            val launchEnv = if (graphics == null) env else env + graphics.environment(test, temp)
             // Both jobs are direct children. Never start a daemon or inherit a system Wine session.
             val failed = AtomicBoolean()
             val serverTrace = WineTrace()
             val foreground = async {
-                runner.run(module.wineServerCommand(test, versionOnly = false), temp, env,
-                    trace = serverTrace, timeoutMillis = 20_000).also { failed.set(it.timedOut || it.exitCode != 0) }
+                runner.run(module.wineServerCommand(test, versionOnly = false), temp, launchEnv,
+                    trace = serverTrace, timeoutMillis = if (graphics == null) 20_000 else 630_000).also { failed.set(it.timedOut || it.exitCode != 0) }
             }
             // bind() makes the path visible before listen(). Wine 10 prints its -d1
             // startup message only after open_master_socket() has returned.
             // Do not start the client before the server has installed its guest SIGCHLD handler.
             var socket = false
+            val startup = System.nanoTime()
             while (!foreground.isCompleted) {
+                if (graphics != null && System.nanoTime() - startup > 30_000_000_000L) {
+                    error("Wine · wineserver sem inicialização confirmada em 30 s.")
+                }
                 socket = socketCreated()
                 if (socket && serverTrace.started && serverTrace.childHandler) break
                 delay(20)
             }
             val ready = socket && serverTrace.started && serverTrace.childHandler && !foreground.isCompleted
             val client = if (!ready) null else runner.run(
-                module.wineConsoleCommand(test, external), temp, env + mapOf(
-                    "WINELOADERNOEXEC" to "1", "WINEDEBUG" to "+module,+loaddll",
+                if (graphics == null) module.wineConsoleCommand(test, external)
+                else listOf(module.command().first(), test.loader, "C:\\Notepad2.exe", "C:\\editor.txt"),
+                temp, launchEnv + mapOf(
+                    "WINELOADERNOEXEC" to "1", "WINEDEBUG" to if (graphics == null) "+module,+loaddll" else "+loaddll",
                 ),
-                trace = WineTrace(existingRegistry), timeoutMillis = 10_000, serverFailed = failed::get,
+                trace = WineTrace(existingRegistry), timeoutMillis = if (graphics == null) 10_000 else 600_000, serverFailed = failed::get,
             )
+            if (graphics != null && client != null && !foreground.isCompleted) {
+                // Do not strand the UI for ten minutes if an auxiliary service stays alive.
+                if (kotlinx.coroutines.withTimeoutOrNull(15_000) { foreground.await() } == null) {
+                    foreground.cancel()
+                    foreground.join()
+                    error("Editor saiu com ${client.exitCode} · servidor não encerrou em 15 s. Confira editor.txt ao reabrir.")
+                }
+            }
             val server = foreground.await()
             val registry = hasRegistry()
             val expectedExit = if (external) 0 else 47
@@ -109,7 +127,11 @@ internal class WinePrefix(
                 (external || client.stdout == "easyexe-windows-x64/1\n") && server.exitCode == 0 &&
                 mode.confirmedMode(client) && mode.confirmedMode(server) &&
                 registry && prefix.resolve("drive_c/windows/system32/kernel32.dll").isFile
+            val changed = graphics?.let { it.fingerprint(prefix) != before }
             val state = when {
+                graphics != null -> {
+                    "Notepad2 · editor.txt alterado=$changed · confirme a janela no X11"
+                }
                 external && client?.timedOut == true -> "Tempo esgotado no console"
                 external && passed -> "Console externo · saída 0"
                 passed -> "Prefixo mínimo · console x64 confirmado"
@@ -119,7 +141,7 @@ internal class WinePrefix(
                 registry -> "Prefixo parcial · registro presente"
                 else -> "Prefixo não inicializado"
             }
-            val summary = "${mode.label} · $state · wineserver=${server.exitCode} · console=${client?.exitCode ?: "não iniciado"}"
+            val summary = "${mode.label} · $state · wineserver=${server.exitCode} · ${if (graphics == null) "console" else "editor"}=${client?.exitCode ?: "não iniciado"}"
             val events = buildList {
                 fun log(name: String, result: ProcessResult, expected: Int) {
                     for ((channel, value) in listOf("stdout" to result.stdout, "stderr" to result.stderr)) {
@@ -134,10 +156,10 @@ internal class WinePrefix(
                         exitCode = result.exitCode, error = result.timedOut || result.exitCode != expected))
                 }
                 log("wineserver", server, 0)
-                if (client != null) log("console", client, expectedExit)
+                if (client != null) log(if (graphics == null) "console" else "Notepad2", client, expectedExit)
                 add(Event(summary, error = !passed))
             }
             ProbeResult(passed, summary, events, client ?: server, serverProcess = server, prefixRegistry = registry,
-                socketObserved = socket, clientStarted = client != null)
+                socketObserved = socket, clientStarted = client != null, documentChanged = changed)
         }
 }

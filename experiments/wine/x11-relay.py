@@ -1,4 +1,5 @@
 """Linux laboratory. Present the Android loopback transport as a Unix display to XCB."""
+import argparse
 import asyncio
 import os
 from pathlib import Path
@@ -30,7 +31,7 @@ async def forward(reader, client):
         await asyncio.gather(*tasks, return_exceptions=True)
 
 
-async def main():
+async def main(abstract):
     os.umask(0o077)
     path = Path('/tmp/.X11-unix/X132')
     auth = Path(os.environ['XAUTHORITY'])
@@ -44,17 +45,20 @@ async def main():
         alias.write_bytes(record[:6] + b'132' + record[9:])
         # bind manually so asyncio cannot remove another process's socket
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
-            sock.bind(str(path))
+            sock.bind(("\0" if abstract else "") + str(path))
             try:
                 async with await asyncio.start_unix_server(forward, sock=sock) as server:
                     print(alias, flush=True)
                     await server.serve_forever()
             finally:
-                path.unlink(missing_ok=True)
+                if not abstract:
+                    path.unlink(missing_ok=True)
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--abstract', action='store_true', help='use a Linux abstract socket like Android')
     try:
-        asyncio.run(main())
+        asyncio.run(main(parser.parse_args().abstract))
     except KeyboardInterrupt:
         pass

@@ -22,5 +22,6 @@ class X11ProbeTest {
         val wrong = (if (key.first() == '0') "1" else "0") + key.drop(1)
         assertThrows(IllegalStateException::class.java) { X11Probe.run(wrong) }
         assertTrue(X11Probe.run(key).contains("1024×720"))
+        assertTrue(!X11Probe.findEditor(key))
     }
 }

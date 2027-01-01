@@ -1,6 +1,6 @@
-# EasyExe 0.3.1
+# EasyExe 0.3.2
 
-O EasyExe organiza programas Windows no Android em modo paisagem. A versão de teste oferece **console x64 experimental** e mantém a simulação separada. O alvo gráfico oficial é o [Notepad2 portátil x64](https://www.flos-freeware.ch/notepad2.html). A edição e o salvamento foram validados no Linux nativo e em ARM64 emulado com Box64, Bionic, Xvfb e registro preparado no Linux. O Android ainda não abre a janela do editor. A Alpha pública continua pendente.
+O EasyExe organiza programas Windows no Android em modo paisagem. A versão de teste oferece **console x64 experimental** e mantém a simulação separada. O alvo gráfico oficial é o [Notepad2 portátil x64](https://www.flos-freeware.ch/notepad2.html). A edição e o salvamento foram validados no Linux nativo e em ARM64 emulado com Box64, Bionic, Xvfb e registro preparado no Linux. A v0.3.2 inclui um ensaio de janela no Android, ainda sem validação física. A Alpha pública continua pendente.
 
 ## O que funciona
 
@@ -12,12 +12,18 @@ O EasyExe organiza programas Windows no Android em modo paisagem. A versão de t
 | Diagnósticos | ELF ARM64, Box64 x86-64 estático com interpretador ou Dynarec e ELF dinâmico com biblioteca compartilhada. |
 | Wine Lab | Wine 10.0 e prefixo mínimo de console. O console interno passou no Redmi na 0.2.9. O wineboot completo segue pendente no Android. |
 | CONSOLE X64 | Executa EXEs de console após confirmação do usuário. Teste de pai e filho aprovado em ARM64 emulado. Validação física desta versão pendente. |
-| TESTAR X11 | Em CONFIG, cria uma janela de diagnóstico sem Wine. Requer a ponte local e Termux:X11. Testado com Xvfb no laboratório. |
+| NOTEPAD2 X64 | Em CONFIG, o APK integrado prepara automaticamente Box64, Wine, o editor e o servidor 2D interno. [Roteiro de teste e limitações](docs/notepad2-android.md). Janela no Android ainda sem confirmação física. |
 | Atualizações | Consulta manual de Releases estáveis do GitHub. Sem atualização em segundo plano. |
 
 Veja [o guia da janela X11 e os resultados da 0.3.1](docs/x11.md), [os testes da versão 0.3.0](docs/notepad2.md), [o histórico do Wine](docs/wine.md), [arquitetura do runtime](docs/runtime.md) e [teste Unix](docs/unix.md).
 
-## Requisitos e instalação
+## Teste do Notepad2 no APK integrado 0.3.2
+
+Instale apenas **EasyExe-0.3.2-debug.apk** em Android 10 ou superior com sistema ARM64. Reserve cerca de 400 MiB antes de instalar. Abra **CONFIG → NOTEPAD2 X64 → ABRIR**. Não precisa de conta, chave, rede, Termux, Python, ZIP externo ou APK complementar. O primeiro uso extrai os gráficos sob demanda e cadastra o editor em **INSTALADOS**. O botão **EXECUTAR** comum continua simulado. Para reabrir o texto, use de novo a ação de CONFIG.
+
+O teste é limitado a dez minutos. Salve com **CTRL+S** e feche pelo menu do editor. Excluir o item apaga o documento. Se não aparecer a janela, verifique **LOGS**, encerre e exporte o diagnóstico. O APK integrado é uma compilação local de teste. O fluxo padrão abaixo continua gerando a edição modular.
+
+## Requisitos e instalação da edição modular
 
 - O app principal requer Android 8 (API 26) ou superior. O diagnóstico ARM64 exige sistema e processo ARM64 de 64 bits.
 - Os módulos opcionais requerem Android 10 (API 29) ou superior em ARM64. Para testar o prefixo com o console externo, atualize o EasyExe e o **Box64 0.4.4-6**. O Wine Lab 10.0-3 continua compatível se a assinatura coincidir. Não há requisito de root, QEMU no aparelho ou GPU específica.
@@ -31,22 +37,22 @@ Veja [o guia da janela X11 e os resultados da 0.3.1](docs/x11.md), [os testes da
 
 Em **CONFIG → VERIFICAR ATUALIZAÇÕES**, o app consulta a API pública do GitHub por HTTPS, sem token, e compara a última tag estável `vX.Y.Z` com a versão instalada. Não envia arquivos ou diagnósticos. O GitHub recebe a conexão de rede. Uma versão mais nova habilita **ABRIR RELEASE** no navegador. O usuário escolhe o download e o Android confirma a instalação. Repositório privado ou sem lançamentos públicos pode retornar 404. Falhas de rede e limites de acesso aparecem na tela.
 
-## Uso e diagnóstico no aparelho
+## Uso e diagnósticos individuais (opcionais)
 
 1. Em **INSTALAR**, escolha um .exe ou .msi não vazio. O app valida a extensão e copia o arquivo para `filesDir/prefixes/<UUID>`. O índice fica em `filesDir/library.json`. A pasta por item ainda não contém um Windows inicializado.
 2. Em **INSTALADOS**, selecione um item, ajuste perfil e arquitetura e confirme o atalho no launcher, se suportado. Ele abre o item pelo identificador. **DELETAR** remove a cópia e desativa o atalho. O original permanece intacto.
 3. Em **CONFIG**, use **VERIFICAR** para conferir ABI, espaço e componentes. **TESTAR ARM64** deve retornar 42, com uma mensagem intencional em stderr.
-4. Instale o módulo Box64 e toque em **PREPARAR BOX64** e **TESTAR x86-64**. O teste interpretado exige `easyexe-x86_64/1` e saída 37. Após aprovação na sessão, **TESTAR UNIX** exige `easyexe-unix/1` e saída 38. **TESTAR DYNAREC** valida separadamente a execução de código recompilado, com saída 37.
+4. Na edição modular instale o módulo Box64. Toque em **PREPARAR BOX64** e **TESTAR x86-64**. O teste interpretado exige `easyexe-x86_64/1` e saída 37. Após aprovação na sessão, **TESTAR UNIX** exige `easyexe-unix/1` e saída 38. **TESTAR DYNAREC** valida separadamente a execução de código recompilado, com saída 37.
 5. Depois de atualizar o Box64, prepare o módulo novamente. Com o Wine Lab instalado e o interpretador aprovado, use **TESTAR WINE**. Procure em **LOGS** a versão exata, o marcador do interpretador, saída 0 e ausência de timeout. Depois toque em **TESTAR SERVIDOR** e **TESTAR PREFIXO**. Para comparar, execute **TESTAR DYNAREC** e **PREFIXO DYNAREC** na mesma sessão. Cada modo usa um prefixo isolado e ambos compartilham as DLLs verificadas. A versão do servidor deve aparecer em stderr. O teste seguinte acompanha o servidor e o cliente separadamente. Para o prefixo mínimo, confira servidor 0, registro presente, saída `easyexe-windows-x64/1`, código 47 e ausência de timeout. Repita depois de fechar o app e revalidar o interpretador. O diagnóstico de console é independente do wineboot completo. Use **REMOVER PREFIXO DE TESTE** para excluir os dois prefixos experimentais. Nenhum teste requer importar um .exe.
 6. No Redmi Note 8 Pro, Galaxy A22 e Galaxy S21 FE, siga o [roteiro de validação física](docs/wine-loader.md#teste-no-redmi). Confira no relatório a instalação do tratador de sinais, a consulta de afinidade e as respostas do servidor.
 7. **ENCERRAR** cancela o processo de diagnóstico. **EXPORTAR RELATÓRIO** grava até 4 KiB com hardware, versões, tempo, timeout, etapas de comunicação e, quando disponíveis, sinal e quadros técnicos da pilha, sem caminhos, identificadores pessoais ou texto bruto dos processos. LOGS guarda até 500 eventos em memória. **LIMPAR** apaga o histórico e as medições da sessão.
-8. **GERENCIAR WINE** e **GERENCIAR MÓDULO** abrem a página do Android para remover o respectivo APK. **LIMPAR DADOS OPCIONAIS** remove preparação e cache, preservando os APKs, os itens e o Workspace.
+8. Na edição modular, **GERENCIAR WINE** e **GERENCIAR MÓDULO** abrem a página do Android para remover o respectivo APK. **LIMPAR DADOS OPCIONAIS** remove preparação e cache, preservando os APKs, os itens e o Workspace.
 
 ### Primeiro EXE externo
 
 O artefato **EasyExe-child-x64** do Actions contém um teste próprio de 2.560 bytes. O [código-fonte](experiments/wine/child.c) chama CreateProcessW e verifica o código real do filho. Depois de validar o interpretador em CONFIG, importe esse arquivo e use **CONSOLE X64 → EXECUTAR NO WINE**. Confira em LOGS `easyexe-child-x64/1 exit=83`, console 0 e servidor 0. Feche, reabra e repita. Veja o [roteiro e os bloqueios](docs/notepad2.md).
 
-**Use apenas executáveis confiáveis.** O programa pode acessar os dados e a rede do EasyExe. Prefixos separados não são uma sandbox. O console aceita PE32+ AMD64 de subsistema console, sem argumentos, entrada interativa ou suporte a instaladores. O conjunto mínimo de DLLs limita a compatibilidade. O sistema recusa EXEs gráficos e mantém a simulação de MSI. Não houve publicação de Alpha.
+**Use apenas executáveis confiáveis.** O programa pode acessar os dados e a rede do EasyExe. Prefixos separados não são uma sandbox. O console aceita PE32+ AMD64 de subsistema console, sem argumentos, entrada interativa ou suporte a instaladores. O conjunto mínimo de DLLs limita a compatibilidade. O console recusa EXEs gráficos e mantém a simulação de MSI. Não houve publicação de Alpha.
 
 ## Compilar e verificar
 
@@ -76,4 +82,4 @@ Abra uma issue com a versão, modelo, Android, ABI, etapas, resultado esperado e
 
 ## Licenças
 
-O código próprio usa [MIT](LICENSE). A fonte [DejaVu Sans Mono](licenses/DejaVu-font.txt) e as dependências mantêm suas licenças. Kotlin, AndroidX e Compose usam Apache-2.0. O módulo Box64 0.4.4 inclui [avisos MIT e de terceiros](box64/src/main/assets/BOX64-NOTICES.txt). Wine 10.0 usa LGPL-2.1 ou posterior, libunwind usa Expat e liblzma usa 0BSD. Distribua os fontes correspondentes junto do Wine Lab. Consulte [dependências e avisos](docs/wine.md). Nenhum programa Windows do usuário é distribuído.
+O código próprio usa [MIT](LICENSE). A fonte [DejaVu Sans Mono](licenses/DejaVu-font.txt) e as dependências mantêm suas licenças. Kotlin, AndroidX e Compose usam Apache-2.0. O módulo Box64 0.4.4 inclui [avisos MIT e de terceiros](box64/src/main/assets/BOX64-NOTICES.txt). Wine 10.0 usa LGPL-2.1 ou posterior, libunwind usa Expat e liblzma usa 0BSD. Distribua os fontes correspondentes junto do Wine Lab. Consulte [dependências e avisos](docs/wine.md). O APK integrado contém a distribuição portátil original do Notepad2 4.2.25 x64 e a licença do autor. Veja [componentes e avisos](docs/notepad2-android.md).

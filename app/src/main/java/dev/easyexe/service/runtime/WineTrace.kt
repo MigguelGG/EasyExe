@@ -10,7 +10,12 @@ internal class WineTrace(private val existingRegistry: Boolean? = null) {
         private set
 
     // Keep only allowlisted module names, never paths or arbitrary loader messages.
+    private val graphicalModules = linkedSetOf<String>()
+    private var noDriver = false
+    fun graphics() = "módulos=${graphicalModules.joinToString(",").ifEmpty { "sem registro" }} · nodrv=$noDriver"
+
     private fun loader(line: String): Boolean {
+        if ("nodrv_CreateWindow" in line) noDriver = true
         if (line == "EasyExe: guest RX host R") guestRx = true
         if (line == "EasyExe: guest RX failed") errors.add("falha RX")
         if (!bootFailed && "failed to start wineboot" in line) {
@@ -23,6 +28,7 @@ internal class WineTrace(private val existingRegistry: Boolean? = null) {
             }
             if (":loaddll:build_module Loaded " in line) {
                 modules.firstOrNull { line.contains(it, ignoreCase = true) }?.let { loaded.add(it) }
+                graphicNames.firstOrNull { line.contains(it, ignoreCase = true) }?.let { graphicalModules.add(it) }
             }
             return false
         }
@@ -159,6 +165,7 @@ internal class WineTrace(private val existingRegistry: Boolean? = null) {
         const val INTERPRETER = "EasyExe: interpreter"
         const val DISPATCH = "EasyExe: dispatch arm64"
         const val FALLBACK = "EasyExe: fallback"
+        val graphicNames = listOf("Notepad2.exe", "win32u.dll", "winex11.drv", "wineboot.exe")
         val modules = listOf("ntdll.dll", "kernel32.dll", "kernelbase.dll", "apisetschema.dll",
             "msvcrt.dll", "ucrtbase.dll", "advapi32.dll", "ws2_32.dll", "shell32.dll", "ole32.dll")
         val base = Regex("""ntdll\.dll" at 0x([0-9a-f]{1,16})-""")

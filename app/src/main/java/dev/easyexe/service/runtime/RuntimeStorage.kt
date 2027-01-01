@@ -42,6 +42,10 @@ internal class RuntimeStorage(
         return Files.createDirectories(path).toFile()
     }
 
+    fun hasGraphics() = Files.isRegularFile(shared.resolve("graphics32/Notepad2.zip").toPath(), NOFOLLOW_LINKS)
+
+    fun graphicsDirectory() = privateDirectory(shared).resolve("graphics32")
+
     fun startSession(): File {
         check(freeBytes() >= reserve) { "Pouco espaço para o diagnóstico. Libere ao menos 8 MiB." }
         return privateDirectory(cache)
@@ -103,6 +107,11 @@ internal class RuntimeStorage(
     suspend fun <T> withProgramHome(program: WindowsProgram, run: suspend (File, File) -> T): T {
         check(freeBytes() >= reserve) { "Pouco espaço para o console." }
         return session(privateDirectory(program.directory.resolve("wine64")), run)
+    }
+
+    suspend fun <T> withEditorHome(program: WindowsProgram, run: suspend (File, File) -> T): T {
+        check(freeBytes() >= reserve + 16L * 1024 * 1024) { "Pouco espaço para o editor." }
+        return session(privateDirectory(program.directory.resolve("editor32")), run)
     }
 
     private suspend fun <T> session(prefix: File, run: suspend (File, File) -> T): T {

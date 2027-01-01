@@ -187,6 +187,52 @@ class Box64Test {
         Unit
     }
 
+    @Test fun notepadWithOptionalGraphicsUnderQemu() = runBlocking {
+        val packPath = System.getenv("EASYEXE_GRAPHICS_TEST")
+        assumeTrue("Requires isolated Xvfb, X11 relay and editor fixture", packPath != null)
+        val sysroot = requireNotNull(System.getProperty("box64.sysroot"))
+        val qemu = requireNotNull(System.getProperty("probe.qemu"))
+        val relay = folder.newFile("relay")
+        fun quote(value: String) = "'" + value.replace("'", "'\\''") + "'"
+        val args = listOf(qemu, "-0", relay.path, "-R", "512G", "-L", sysroot, "-E",
+            "LD_LIBRARY_PATH=$sysroot/system/lib64", engine.path)
+        relay.writeText("#!/bin/sh\nexec " + args.joinToString(" ") { quote(it) } + " \"\$@\"\n")
+        assertTrue(relay.setExecutable(true))
+        val runtime = runtimeFromApk(ProcessRunner(15_000) { builder ->
+            builder.command(listOf(relay.path) + builder.command().drop(1)).start()
+        })
+        ZipFile(System.getProperty("wine.apk")).use { apk ->
+            for (key in listOf("loader", "ntdll", "unwind", "lzma", "server")) {
+                val file = folder.root.resolve("libwine_$key.so")
+                apk.getInputStream(apk.getEntry("lib/arm64-v8a/${file.name}")).use { input ->
+                    file.outputStream().use { input.copyTo(it) }
+                }
+                assertTrue(file.setExecutable(true))
+            }
+        }
+        val pack = ZipFile(System.getProperty("probe.apk")).use { apk ->
+            GraphicsPack(apk.getInputStream(apk.getEntry("assets/graphics.sha256")))
+        }
+        val repo = dev.easyexe.data.TargetRepository(folder.root)
+        val library = repo.load()
+        runtime.prepareBox64()
+        assertTrue(runtime.runBox64(false).passed)
+        runtime.installGraphics(pack) { File(requireNotNull(packPath)).inputStream() }
+        val (updated, id) = runtime.registerEditor(pack, repo, library)
+        val target = updated.targets.single()
+        assertEquals(id, target.id)
+        assertEquals(id, runtime.registerEditor(pack, repo, updated).second)
+        val program = WindowsProgram.fromImport(folder.root, target, notepad = true)
+        val cookie = File(requireNotNull(System.getenv("EASYEXE_TEST_XAUTHORITY"))).readBytes().takeLast(16).toByteArray()
+        val result = runtime.runEditor(program, pack, 132, cookie)
+        println(result)
+        val saved = program.directory.resolve("editor32/drive_c/editor.txt")
+        assertEquals(result.summary, "easyexe 032", saved.readText())
+        assertTrue(result.summary, result.passed)
+        runtime.clearOptionalData()
+        assertEquals("easyexe 032", saved.readText())
+    }
+
     @Test fun wineLoaderUnderQemu() = checkPrefix(sendChildSignal = false)
 
     @Test fun wineHandlesSigchldInBothModesUnderQemu() = checkPrefix(sendChildSignal = true)

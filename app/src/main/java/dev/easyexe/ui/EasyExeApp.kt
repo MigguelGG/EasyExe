@@ -50,6 +50,11 @@ fun EasyExeApp(state: UiState, model: MainViewModel, pick: () -> Unit) {
             onSurface = Ink, onBackground = Ink, outline = Line, error = Red,
         ),
     ) {
+        if (state.screen != null) {
+            BackHandler { model.stopProbe() }
+            EditorScreen(state.screen, model)
+            return@MaterialTheme
+        }
         BackHandler(state.tab != Tab.INSTALADOS) { model.navigate(Tab.INSTALADOS) }
         Surface(Modifier.fillMaxSize(), color = Base) {
             Row(Modifier.safeDrawingPadding()) {
